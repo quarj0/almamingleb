@@ -96,6 +96,7 @@ DATABASES = {
         'PORT': config('DATABASE_PORT', cast=int),
         'USER': config('DATABASE_USER'),
         'PASSWORD': config('DATABASE_PASSWORD'),
+        'CHARACTER_SET': config('DEFAULT_CHARSET'),
     }
 }
 
