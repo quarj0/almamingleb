@@ -65,18 +65,6 @@ basic_information_choices = {
         ("hall-alone", "Hall alone"),
     ),
     "Height": (
-        ("4'0''", "4' 0''"),
-        ("4'1''", "4' 1''"),
-        ("4'2''", "4' 2''"),
-        ("4'3''", "4' 3''"),
-        ("4'4''", "4' 4''"),
-        ("4'5''", "4' 5''"),
-        ("4'6''", "4' 6''"),
-        ("4'7''", "4' 7''"),
-        ("4'8''", "4' 8''"),
-        ("4'9''", "4' 9''"),
-        ("4'10''", "4' 10''"),
-        ("4'11''", "4' 11''"),
         ("5'0''", "5' 0''"),
         ("5'1''", "5' 1''"),
         ("5'2''", "5' 2''"),
@@ -90,43 +78,58 @@ basic_information_choices = {
         ("5'10''", "5'10''"),
         ("5'11''", "5'11''"),
         ("6'0''", "6'0''"),
+        ("6'1''", "6'1''"),
+        ("6'2''", "6'2''"),
+        ("6'3''", "6'3''"),
+        ("6'4''", "6'4''"),
+        ("6'5''", "6'5''"),
+        ("6'6''", "6'6''"),
+        ("6'7''", "6'7''"),
+        ("6'8''", "6'8''"),
+        ("6'9''", "6'9''"),
+        ("6'10''", "6'10''"),
+        ("6'11''", "6'11''"),
     ),
 }
 
 
 gender_choices = [
-        ("M", "Male"),
-        ("F", "Female"),
-    ]
+    ("M", "Male"),
+    ("F", "Female"),
+]
+
 
 def user_profile_picture_path(self, filename):
     return f"profile_picture/{self.username}/{filename}"
 
+
 class UserProfile(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
-    
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name='profile')
+
     username = models.CharField(max_length=100, unique=True)
-    
+
     email = models.EmailField(max_length=100, unique=True)
-    
+
     password = models.CharField(max_length=100, default="")
-    
+
     university = models.CharField(max_length=255, choices=university_choices)
-    
+
     gender = models.CharField(max_length=1, choices=gender_choices, null=True)
-    
-    profile_picture = models.ImageField(upload_to=user_profile_picture_path, blank=True, null=True)
-    
-    
+
+    profile_picture = models.ImageField(
+        upload_to=user_profile_picture_path, blank=True, null=True)
+
     basic_information = models.JSONField(
         max_length=100, choices=basic_information_choices.items(), blank=True, null=True
     )
-    
+
     passions = models.TextField(blank=True, null=True)
-    
+
     about_section = models.TextField(blank=True, null=True)
-    
-    gallery = models.ImageField(upload_to="gallery/", blank=True, null=True, width_field='30', height_field='24')
+
+    gallery = models.ImageField(
+        upload_to="gallery/", blank=True, null=True, width_field='30', height_field='24')
 
     def __str__(self):
         return self.username

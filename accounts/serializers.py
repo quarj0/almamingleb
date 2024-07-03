@@ -12,7 +12,6 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.core.validators import validate_email
 
 
-
 class UserProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = UserProfile
@@ -31,6 +30,45 @@ class UserProfileSerializer(serializers.ModelSerializer):
         )
         extra_kwargs = {"password": {"write_only": True}}
 
+    def create(self, validated_data):
+        user = User.objects.create_user(
+            username=validated_data['username'],
+            email=validated_data['email'],
+            password=validated_data['password'],
+        )
+        UserProfile.objects.create(
+            user=user,
+            university=validated_data.get('university'),
+            gender=validated_data.get('gender'),
+            profile_picture=validated_data.get('profile_picture'),
+            basic_information=validated_data.get('basic_information'),
+            passions=validated_data.get('passions'),
+            about_section=validated_data.get('about_section'),
+            gallery=validated_data.get('gallery'),
+        )
+        return user.profile
+
+    def update(self, instance, validated_data):
+        user = instance.user
+        instance.university = validated_data.get(
+            'university', instance.university)
+        instance.gender = validated_data.get('gender', instance.gender)
+        instance.profile_picture = validated_data.get(
+            'profile_picture', instance.profile_picture)
+        instance.basic_information = validated_data.get(
+            'basic_information', instance.basic_information)
+        instance.passions = validated_data.get('passions', instance.passions)
+        instance.about_section = validated_data.get(
+            'about_section', instance.about_section)
+        instance.gallery = validated_data.get('gallery', instance.gallery)
+
+        user.username = validated_data.get('username', user.username)
+        user.email = validated_data.get('email', user.email)
+        if 'password' in validated_data:
+            user.set_password(validated_data['password'])
+        user.save()
+        instance.save()
+        return instance
 
 
 User = get_user_model()
@@ -56,14 +94,17 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
         return default_token_generator.make_token(user)
 
     def create(self, validated_data):
-        user_profile = User.objects.create_user(
-            validated_data["username"],
-            validated_data["email"],
-            validated_data["password"],
-            university=validated_data.get("university"),
-            gender=validated_data.get("gender"),
+        user = User.objects.create_user(
+            username=validated_data['username'],
+            email=validated_data['email'],
+            password=validated_data['password'],
         )
-        return user_profile
+        UserProfile.objects.create(
+            user=user,
+            university=validated_data.get('university'),
+            gender=validated_data.get('gender'),
+        )
+        return user.profile
 
 
 class CustomPasswordResetSerializer(serializers.Serializer):
@@ -74,7 +115,8 @@ class CustomPasswordResetSerializer(serializers.Serializer):
         try:
             User.objects.get(email=email)
         except ObjectDoesNotExist:
-            raise serializers.ValidationError("User with this email does not exist.")
+            raise serializers.ValidationError(
+                "User with this email does not exist.")
         return email
 
     def send_reset_email(self):
@@ -125,7 +167,7 @@ class UserSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "username", "email")
 
     def get_auth_token(self, obj):
-        token, created = Token.objects.get_or_create(user=obj)
+        token, created = Token.objects.get_or_create(user=obj.user)
         return token.key
 
 
