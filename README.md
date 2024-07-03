@@ -41,7 +41,7 @@ Flirts is a university dating website designed to connect students within the sa
   - React: JavaScript library for building user interfaces (if applicable).
 
 - **Database**:
-  - PostgreSQL: Database management system.
+  - MySQL: Database management system.
 
 - **Security**:
   - Encryption: End-to-end encryption for messaging.
@@ -53,7 +53,7 @@ Flirts is a university dating website designed to connect students within the sa
 
 - Python 3.x
 - Django
-- PostgreSQL
+- M+ySQL
 - Node.js and npm (if using React or frontend framework)
 
 ### Installation
@@ -61,8 +61,8 @@ Flirts is a university dating website designed to connect students within the sa
 1. **Clone the repository**
 
    ```bash
-   git clone https://github.com/your_username/flirts.git
-   cd flirts
+   git clone https://github.com/quarj0/almamingleb.git
+   cd almamingleb
    ```
 
 2. **Setup Virtual Environment**
