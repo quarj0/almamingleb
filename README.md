@@ -8,7 +8,7 @@ Flirts is a university dating website designed to connect students within the sa
 ## Features
 
 - **User Registration and Authentication**:
-  - Secure registration and login using Django authentication system.
+  - Secure registration and login using authentication system.
   - Email verification and password reset functionalities.
 
 - **User Profiles**:
@@ -19,7 +19,7 @@ Flirts is a university dating website designed to connect students within the sa
   - Algorithms for suggesting potential matches based on user preferences and profile data.
 
 - **Messaging**:
-  - Real-time messaging between users using Django Channels.
+  - Real-time messaging between users.
   - End-to-end encryption for message privacy.
 
 - **Search and Filtering**:
