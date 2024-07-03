@@ -3,6 +3,7 @@ from cryptography.fernet import Fernet
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
 from .models import Message
+from django.contrib.auth.models import User
 
 
 class ChatConsumer(AsyncWebsocketConsumer):
@@ -62,7 +63,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
     @database_sync_to_async
     def save_message(self, message):
         # Save the message to the database
-        Message.objects.create(sender=self.sender, recipient=self.recipient, content=message)
+        Message.objects.create(
+            sender=self.sender, recipient=self.recipient, content=message)
 
     @database_sync_to_async
     def get_recipient(self):
@@ -84,7 +86,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
         fernet_key = self.sender.fernet_key.encode()
         fernet = Fernet(fernet_key)
         for message in message_history:
-            decrypted_message = fernet.decrypt(message.content.encode()).decode()
+            decrypted_message = fernet.decrypt(
+                message.content.encode()).decode()
             decrypted_history.append(decrypted_message)
 
         return decrypted_history

@@ -23,6 +23,8 @@ basic_information_choices = {
         ("bsc-cs", "BSc. Computer Science"),
         ("bsc-it", "BSc. Information Technology"),
         ("bsc-ict", "BSc. Information and Communication Technology"),
+        ("doctor", "Doctor of Medicine"),
+        ("pharmacy", "Doctor of Pharmacy"),
         ("bsc-nursing", "BSc. Nursing"),
         ("bsc-midwifery", "BSc. Midwifery"),
         ("bsc-pa", "BSc. Physician Assistantship"),
