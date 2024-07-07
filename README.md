@@ -131,7 +131,7 @@ This document outlines the API endpoints available in the Flirts project.
 
 ### 1. User Registration
 
-- **Endpoint:** `/api/register`
+- **Endpoint:** `account/register/`
 - **Method:** POST
 - **Description:** Register a new user with username, email, password, university, and gender.
 - **View Class:** `UserRegistrationView`
@@ -139,7 +139,7 @@ This document outlines the API endpoints available in the Flirts project.
 
 ### 2. Verify Email
 
-- **Endpoint:** `/api/verify/email`
+- **Endpoint:** `account/verify/email/`
 - **Method:** POST
 - **Description:** Verify user's email using OTP (one-time password).
 - **View Class:** `VerifyEmailView`
@@ -147,7 +147,7 @@ This document outlines the API endpoints available in the Flirts project.
 
 ### 3. User Login
 
-- **Endpoint:** `/api/login`
+- **Endpoint:** `account/login/`
 - **Method:** POST
 - **Description:** Authenticate and login a user based on username and password.
 - **View Class:** `LoginView`
@@ -155,7 +155,7 @@ This document outlines the API endpoints available in the Flirts project.
 
 ### 4. Password Reset Request
 
-- **Endpoint:** `/api/password/reset`
+- **Endpoint:** `account/password/reset6/`
 - **Method:** POST
 - **Description:** Initiate a password reset request by providing the user's email.
 - **View Class:** `PasswordResetView`
@@ -163,7 +163,7 @@ This document outlines the API endpoints available in the Flirts project.
 
 ### 5. Password Reset Confirmation
 
-- **Endpoint:** `/api/password/reset/confirm/<uidb64>/<token>/`
+- **Endpoint:** `account/password/reset/confirm/<uidb64>/<token>/`
 - **Method:** POST
 - **Description:** Confirm password reset using the link sent via email.
 - **View Class:** `PasswordResetConfirmView`
@@ -171,7 +171,7 @@ This document outlines the API endpoints available in the Flirts project.
 
 ### 6. Change Password
 
-- **Endpoint:** `/api/change/password`
+- **Endpoint:** `account/change/password/`
 - **Method:** PUT
 - **Description:** Change user's password after authentication.
 - **View Class:** `CustomChangePasswordView`
@@ -179,15 +179,15 @@ This document outlines the API endpoints available in the Flirts project.
 
 ### 7. View User Profile
 
-- **Endpoint:** `/api/account/view/profile`
+- **Endpoint:** `account/view/profile`
 - **Method:** GET
 - **Description:** Retrieve and view authenticated user's profile information.
 - **View Class:** `UserProfileView`
 - **Usage:** Send a GET request to retrieve the user's profile.
 
-### 8. List Profile Views
+### 8. List Profile Views\
 
-- **Endpoint:** `/api/account/view/profile/list`
+- **Endpoint:** `account/view/profile/list`
 - **Method:** GET
 - **Description:** Retrieve a list of profiles that have been viewed by the authenticated user.
 - **View Class:** `ProfileViewList`
@@ -195,7 +195,7 @@ This document outlines the API endpoints available in the Flirts project.
 
 ### 9. List Favorite Profiles
 
-- **Endpoint:** `/api/favorite/list`
+- **Endpoint:** `account/favorite/list`
 - **Method:** GET
 - **Description:** Retrieve a list of profiles marked as favorites by the authenticated user.
 - **View Class:** `FavoriteList`
@@ -203,7 +203,7 @@ This document outlines the API endpoints available in the Flirts project.
 
 ### 10. Favorite Profile Detail
 
-- **Endpoint:** `/api/favorite-detail/<int:pk>`
+- **Endpoint:** `account/favorite-detail/<int:pk>`
 - **Method:** GET, PUT, DELETE
 - **Description:** Retrieve, update, or delete details of a specific favorite profile.
 - **View Class:** `FavoriteDetail`
@@ -211,7 +211,7 @@ This document outlines the API endpoints available in the Flirts project.
 
 ### 11. List Messages
 
-- **Endpoint:** `/api/message/list`
+- **Endpoint:** `account/message/list`
 - **Method:** GET
 - **Description:** Retrieve a list of messages exchanged by the authenticated user.
 - **View Class:** `MessageListView`
@@ -219,7 +219,7 @@ This document outlines the API endpoints available in the Flirts project.
 
 ### 12. Delete Account
 
-- **Endpoint:** `/api/account/delete`
+- **Endpoint:** `account/delete/`
 - **Method:** POST
 - **Description:** Delete authenticated user's account after confirming password.
 - **View Class:** `DeleteAccountView`
@@ -227,7 +227,7 @@ This document outlines the API endpoints available in the Flirts project.
 
 ### 13. Search Profiles
 
-- **Endpoint:** `/api/account/search`
+- **Endpoint:** `account/search/`
 - **Method:** POST
 - **Description:** Search user profiles based on age, university name, program, and username.
 - **Function:** `search`

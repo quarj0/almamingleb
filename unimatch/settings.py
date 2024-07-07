@@ -76,16 +76,17 @@ TEMPLATES = [
 WSGI_APPLICATION = "unimatch.wsgi.application"
 
 
-# Database
-# https://docs.djangoproject.com/en/4.2/ref/settings/#databases
-
-# Email configuration
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = config('EMAIL_HOST')
-EMAIL_PORT = config('EMAIL_PORT', cast=int)
+EMAIL_HOST = 'smtp.gmail.com'
 EMAIL_HOST_USER = config('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD')
-EMAIL_USE_TLS = config('EMAIL_USE_TLS', cast=bool)
+EMAIL_USE_TLS = True
+EMAIL_PORT = 587
+
+
+
+# Database
+# https://docs.djangoproject.com/en/4.2/ref/settings/#databases
 
 # Database configuration
 DATABASES = {
@@ -121,10 +122,12 @@ AUTH_PASSWORD_VALIDATORS = [
 # JWT settings
 JWT_AUTH = {
     'AUTH_HEADERS_TYPES': ('JWT',),
-    'JWT_SECRET_KEY': 's7$q54qj!t9lb**0&g9#p#e_ka%sv3$plx2f$q6gf9rh=bc*ze',  
-    'JWT_EXPIRATION_DELTA': timedelta(days=1),  # Example: Token expiration of 1 day
+    'JWT_SECRET_KEY': 's7$q54qj!t9lb**0&g9#p#e_ka%sv3$plx2f$q6gf9rh=bc*ze',
+    # Example: Token expiration of 1 day
+    'JWT_EXPIRATION_DELTA': timedelta(days=1),
     'JWT_ALLOW_REFRESH': True,
-    'JWT_REFRESH_EXPIRATION_DELTA': timedelta(days=7),  # Example: Refresh token expiration of 7 days
+    # Example: Refresh token expiration of 7 days
+    'JWT_REFRESH_EXPIRATION_DELTA': timedelta(days=7),
 }
 
 

@@ -6,17 +6,18 @@ from rest_framework.generics import UpdateAPIView
 from rest_framework.permissions import IsAuthenticated
 from django.db.models import Q
 from django.contrib.auth.models import User
-from django.contrib.auth import authenticate, login
+from django.contrib.auth import authenticate, login, logout
 from django.utils.http import urlsafe_base64_decode
 from django.utils.translation import gettext_lazy as _
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from .models import Favorite, ProfileView, UserProfile, Message
+from .models import Favorite, UserProfileViewers, UserProfile, Message
 from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
 from django.utils.encoding import force_str
 from rest_framework.generics import GenericAPIView
+from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from .serializers import (
     UserProfileSerializer,
@@ -24,27 +25,94 @@ from .serializers import (
     FavoriteSerializer,
     CustomChangePasswordSerializer,
     CustomPasswordResetSerializer,
-    MessageSerializer, 
+    MessageSerializer,
     UserRegistrationSerializer
 )
 
 
-
 User = get_user_model()
+
 
 class UserRegistrationView(APIView):
     def post(self, request, format=None):
         serializer = UserRegistrationSerializer(data=request.data)
         if serializer.is_valid():
-            user_profile = User.objects.create_user(
-                serializer.validated_data["username"],
-                serializer.validated_data["email"],
-                serializer.validated_data["password"],
-                university=serializer.validated_data.get("university"),
-                gender=serializer.validated_data.get("gender"),
-            )
+            user = serializer.save()
+            otp = serializer.validated_data['otp']
+            request.session['otp'] = otp
+            request.session['email'] = user.email
+            request.session['otp_timestamp'] = timezone.now()
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+5
+
+
+class VerifyEmailView(APIView):
+    def post(self, request):
+        otp = request.data.get("otp")
+        email = request.session.get("email")
+
+        if not otp or not email:
+            return Response({"error": "OTP or email not found in session."}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            user = User.objects.get(email=email)
+        except User.DoesNotExist:
+            return Response({"error": "User does not exist."}, status=status.HTTP_400_BAD_REQUEST)
+
+        saved_otp = request.session.get("otp")
+        if otp == saved_otp:
+            otp_timestamp = request.session.get("otp_timestamp")
+            if not otp_timestamp or (timezone.now() - otp_timestamp > timezone.timedelta(minutes=5)):
+                return Response({"error": "OTP has expired. Please request a new one."}, status=status.HTTP_400_BAD_REQUEST)
+
+            user.is_active = True
+            user.save()
+
+            del request.session['otp']
+            del request.session['otp_timestamp']
+            del request.session['email']
+
+            user = authenticate(request, email=email)
+            if user is not None:
+                login(request, user)
+
+            serializer = UserProfileSerializer(user.userprofile)
+            return Response(serializer.data, status=status.HTTP_200_OK)
+        else:
+            return Response({"error": "Invalid OTP."}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class LoginView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        try:
+            username = request.data.get("username")
+            password = request.data.get("password")
+
+            if not username or not password:
+                return Response({"error": "Username and password are required."}, status=status.HTTP_400_BAD_REQUEST)
+
+            user = authenticate(request, username=username, password=password)
+
+            if user is not None:
+                if user.is_active:
+                    login(request, user)
+                    return Response({"message": "Login successful."}, status=status.HTTP_200_OK)
+                else:
+                    return Response({"error": "Your account is disabled."}, status=status.HTTP_400_BAD_REQUEST)
+            else:
+                return Response({"error": "Invalid username or password."}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            return Response({"error": f"Something went wrong: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+class LogoutView(APIView):
+    def post(self, request):
+        logout(request)
+        return Response({"message": "Logout successful"}, status=status.HTTP_200_OK)
+
 
 
 class PasswordResetView(GenericAPIView):
@@ -72,58 +140,9 @@ class PasswordResetConfirmView(GenericAPIView):
             return Response({"message": "Invalid password reset link."}, status=status.HTTP_400_BAD_REQUEST)
 
 
-class VerifyEmailView(APIView):
-    def post(self, request):
-        otp = request.data.get("otp")
-        email = request.session.get("email")
-        try:
-            user = User.objects.get(email=email)
-        except User.DoesNotExist:
-            return Response(
-                {"error": "User does not exist"}, status=status.HTTP_400_BAD_REQUEST
-            )
-        if otp == request.session.get("otp"):
-            # Activate the user's account
-            user.is_active = True
-            user.save()
-            # Log the user in
-            user = authenticate(request, email=email)
-            login(request, user)
-            serializer = UserProfileSerializer(user.userprofile)
-            return Response(serializer.data, status=status.HTTP_200_OK)
-        else:
-            return Response(
-                {"error": "Invalid OTP"}, status=status.HTTP_400_BAD_REQUEST
-            )
-
-
-class LoginView(APIView):
-    permission_classes = [permissions.AllowAny]
-    def post(self, request):
-        try:
-            username = request.data.get("username")
-            password = request.data.get("password")
-            user = authenticate(request, username=username, password=password)
-            if user is not None:
-                if user.is_active:
-                    login(request, user)
-                    return JsonResponse({"message": "Login successful"})
-                else:
-                    return JsonResponse({"error": "Your account is disabled."}, status=400)
-            else:
-                return JsonResponse(
-                    {"error": "Invalid login details supplied."}, status=400
-                )
-        except:
-            return Response({"Oops!": "Something went wrong when trying to login. \n Please try again later."})
-            
-    
-
-
-
-class CustomChangePasswordView(generics.GenericAPIView):
+class ChangePasswordView(generics.GenericAPIView):
     serializer_class = CustomChangePasswordSerializer
-    
+
     def put(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -131,9 +150,7 @@ class CustomChangePasswordView(generics.GenericAPIView):
         return Response({"detail": "Password has been reset."})
 
 
-
-
-def search(request):
+def searchView(request):
     if request.method == "POST":
         age = request.POST.get("age")
         university_name = request.POST.get("university_name")
@@ -172,7 +189,6 @@ def search(request):
         return JsonResponse({"status": "error"})
 
 
-
 class UserProfileListCreateView(generics.ListCreateAPIView):
     queryset = UserProfile.objects.all()
     serializer_class = UserProfileSerializer
@@ -199,7 +215,7 @@ class UserProfileRetrieveUpdateView(generics.RetrieveUpdateAPIView):
 
 
 @login_required
-class DeleteAccountView(generics.DestroyAPIView):
+class AccountDeleteView(generics.DestroyAPIView):
     def post(self, request):
         if request.method == "POST":
             password = request.POST.get("password")
@@ -223,16 +239,16 @@ class UserProfileView(generics.RetrieveUpdateAPIView):
         return UserProfile.objects.filter(user=user)
 
 
-class ProfileViewList(generics.ListAPIView):
+class ProfileListView(generics.ListAPIView):
     serializer_class = ProfileViewSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
         user = self.request.user
-        return ProfileView.objects.filter(viewed_by=user)
+        return UserProfileViewers.objects.filter(viewed_by=user)
 
 
-class FavoriteList(generics.ListCreateAPIView):
+class FavoriteListView(generics.ListCreateAPIView):
     serializer_class = FavoriteSerializer
     permission_classes = [permissions.IsAuthenticated]
 
@@ -241,7 +257,7 @@ class FavoriteList(generics.ListCreateAPIView):
         return Favorite.objects.filter(user=user)
 
 
-class FavoriteDetail(generics.RetrieveUpdateDestroyAPIView):
+class FavoriteDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = FavoriteSerializer
     permission_classes = [permissions.IsAuthenticated]
 

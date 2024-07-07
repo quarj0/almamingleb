@@ -95,12 +95,6 @@ basic_information_choices = {
 }
 
 
-gender_choices = [
-    ("M", "Male"),
-    ("F", "Female"),
-]
-
-
 def user_profile_picture_path(self, filename):
     return f"profile_picture/{self.username}/{filename}"
 
@@ -108,34 +102,19 @@ def user_profile_picture_path(self, filename):
 class UserProfile(models.Model):
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name='profile')
-
-    username = models.CharField(max_length=100, unique=True)
-
-    email = models.EmailField(max_length=100, unique=True)
-
-    password = models.CharField(max_length=100, default="")
-
+    email= models.EmailField(max_length=255, unique=True, null=True, blank=True)
     university = models.CharField(max_length=255, choices=university_choices)
-
-    gender = models.CharField(max_length=1, choices=gender_choices, null=True)
-
+    gender = models.CharField(max_length=50, null=True)
     profile_picture = models.ImageField(
-        upload_to=user_profile_picture_path, blank=True, null=True)
-
-    basic_information = models.JSONField(
-        max_length=100, choices=basic_information_choices.items(), blank=True, null=True
-    )
-
-    passions = models.TextField(blank=True, null=True)
-
-    about_section = models.TextField(blank=True, null=True)
-
-    gallery = models.ImageField(
-        upload_to="gallery/", blank=True, null=True, width_field='30', height_field='24')
+        upload_to='profile_pictures/', null=True, blank=True)
+    basic_information = models.TextField(null=True, blank=True)
+    passions = models.TextField(null=True, blank=True)
+    about_section = models.TextField(null=True, blank=True)
+    gallery = models.ImageField(upload_to='galleries/', null=True, blank=True)
+    fernet_key = models.CharField(max_length=44, blank=True, null=True)
 
     def __str__(self):
-        return self.username
-    fernet_key = models.CharField(max_length=44, blank=True, null=True)
+        return self.user.username
 
 
 class EmailVerification(models.Model):
@@ -144,7 +123,7 @@ class EmailVerification(models.Model):
     otp = models.IntegerField()
 
 
-class ProfileView(models.Model):
+class UserProfileViewers(models.Model):
     viewer = models.ForeignKey(
         User,
         on_delete=models.CASCADE,
