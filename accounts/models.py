@@ -102,7 +102,8 @@ def user_profile_picture_path(self, filename):
 class UserProfile(models.Model):
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name='profile')
-    email= models.EmailField(max_length=255, unique=True, null=True, blank=True)
+    email = models.EmailField(
+        max_length=255, unique=True, null=True, blank=True)
     university = models.CharField(max_length=255, choices=university_choices)
     gender = models.CharField(max_length=50, null=True)
     profile_picture = models.ImageField(
@@ -112,6 +113,7 @@ class UserProfile(models.Model):
     about_section = models.TextField(null=True, blank=True)
     gallery = models.ImageField(upload_to='galleries/', null=True, blank=True)
     fernet_key = models.CharField(max_length=44, blank=True, null=True)
+    usercoins = models.IntegerField(default=0)
 
     def __str__(self):
         return self.user.username

@@ -1,4 +1,3 @@
-from datetime import timedelta
 from pathlib import Path
 import os
 from decouple import config
@@ -8,16 +7,13 @@ from decouple import config
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/4.2/howto/deployment/checklist/
-
 # SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = config("SECRET_KEY")
 """
 Django settings for unimatch project.
 """
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = config('DEBUG')
 
 ALLOWED_HOSTS = [
     'localhost',
@@ -28,8 +24,14 @@ ALLOWED_HOSTS = [
 CORS_ALLOW_ALL_ORIGINS = True
 
 CORS_WHITELIST = [
-    'http://localhost:3000',
+
 ]
+
+
+PAYSTACK_SECRET_KEY = config('PAYSTACK_SECRET_KEY')
+PAYSTACK_PUBLIC_KEY = config('PAYSTACK_PUBLIC_KEY')
+PAYSTACK_API_BASE_URL = config('PAYSTACK_API_BASE_URL')
+
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -42,6 +44,7 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
     "accounts",
+    "payment",
 ]
 
 MIDDLEWARE = [
@@ -53,6 +56,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
+
 ]
 
 ROOT_URLCONF = "unimatch.urls"
@@ -60,12 +65,12 @@ ROOT_URLCONF = "unimatch.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [os.path.join(BASE_DIR, "build")],
+        "DIRS": [],  # os.path.join(BASE_DIR, "build")
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
                 "django.template.context_processors.debug",
-                "django.template.context_processors.request",
+                "dja]ngo.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
             ],
@@ -75,14 +80,13 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "unimatch.wsgi.application"
 
-
+# EMAIL SETTINGS
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_HOST = config('EMAIL_HOST')
+EMAIL_PORT = config('EMAIL_PORT')
 EMAIL_HOST_USER = config('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD')
-EMAIL_USE_TLS = True
-EMAIL_PORT = 587
-
+EMAIL_USE_TLS = config('EMAIL_USE_TLS')
 
 
 # Database
@@ -120,15 +124,15 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 # JWT settings
-JWT_AUTH = {
-    'AUTH_HEADERS_TYPES': ('JWT',),
-    'JWT_SECRET_KEY': 's7$q54qj!t9lb**0&g9#p#e_ka%sv3$plx2f$q6gf9rh=bc*ze',
-    # Example: Token expiration of 1 day
-    'JWT_EXPIRATION_DELTA': timedelta(days=1),
-    'JWT_ALLOW_REFRESH': True,
-    # Example: Refresh token expiration of 7 days
-    'JWT_REFRESH_EXPIRATION_DELTA': timedelta(days=7),
-}
+# JWT_AUTH = {
+#     'AUTH_HEADERS_TYPES': ('JWT',),
+#     'JWT_SECRET_KEY': 's7$q54qj!t9lb**0&g9#p#e_ka%sv3$plx2f$q6gf9rh=bc*ze',
+#     # Example: Token expiration of 1 day
+#     'JWT_EXPIRATION_DELTA': timedelta(days=1),
+#     'JWT_ALLOW_REFRESH': True,
+#     # Example: Refresh token expiration of 7 days
+#     'JWT_REFRESH_EXPIRATION_DELTA': timedelta(days=7),
+# }
 
 
 # REST Framework settings
@@ -153,14 +157,16 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/4.2/howto/static-files/
 
-STATIC_URL = "static/"
+STATIC_URL = '/static/'
+STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
+STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
 
 STATIC_FILES_DIRS = [
-    os.path.join(BASE_DIR, "build/static"),
+    os.path.join(BASE_DIR, "/static"),
 ]
 
 STATIC_ROOT = os.path.join(BASE_DIR, "static")
@@ -171,7 +177,7 @@ STATIC_ROOT = os.path.join(BASE_DIR, "static")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Allowed image MIME types
-ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png"]
+ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/jpg"]
 
 # Django Channels settings
 CHANNEL_LAYERS = {
@@ -180,3 +186,6 @@ CHANNEL_LAYERS = {
         "BACKEND": "channels.layers.InMemoryChannelLayer"
     }
 }
+
+SESSION_COOKIE_AGE = 1209600  # 2 weeks in seconds
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True

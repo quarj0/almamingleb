@@ -1,5 +1,6 @@
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
-from django.views.decorators.csrf import csrf_exempt
+from rest_framework.decorators import api_view
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import JsonResponse
 from rest_framework.generics import UpdateAPIView
@@ -19,6 +20,9 @@ from django.utils.encoding import force_str
 from rest_framework.generics import GenericAPIView
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
+from .utility import generate_otp
+from django.core.mail import send_mail
+import dateutil.parser
 from .serializers import (
     UserProfileSerializer,
     ProfileViewSerializer,
@@ -38,13 +42,26 @@ class UserRegistrationView(APIView):
         serializer = UserRegistrationSerializer(data=request.data)
         if serializer.is_valid():
             user = serializer.save()
-            otp = serializer.validated_data['otp']
+
+            # Generate and store OTP
+            otp = generate_otp()
             request.session['otp'] = otp
             request.session['email'] = user.email
-            request.session['otp_timestamp'] = timezone.now()
-            return Response(serializer.data, status=status.HTTP_201_CREATED)
+            request.session['otp_timestamp'] = timezone.now(
+            ).isoformat()  # Save as ISO format string
+
+            # Send OTP to user via email
+            email_subject = 'Your OTP Code'
+            email_message = f'Your OTP code is {
+                otp}. It will expire in 5 minutes.'
+            try:
+                send_mail(email_subject, email_message,
+                          settings.EMAIL_HOST_USER, [user.email])
+                return Response({"message": "Registration successful. Please check your email for the OTP."}, status=status.HTTP_201_CREATED)
+            except Exception as e:
+                return Response({"error": f"Failed to send OTP. Please try again. Error: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-5
 
 
 class VerifyEmailView(APIView):
@@ -55,17 +72,21 @@ class VerifyEmailView(APIView):
         if not otp or not email:
             return Response({"error": "OTP or email not found in session."}, status=status.HTTP_400_BAD_REQUEST)
 
-        try:
-            user = User.objects.get(email=email)
-        except User.DoesNotExist:
-            return Response({"error": "User does not exist."}, status=status.HTTP_400_BAD_REQUEST)
-
         saved_otp = request.session.get("otp")
         if otp == saved_otp:
-            otp_timestamp = request.session.get("otp_timestamp")
-            if not otp_timestamp or (timezone.now() - otp_timestamp > timezone.timedelta(minutes=5)):
+            otp_timestamp_str = request.session.get("otp_timestamp")
+            if not otp_timestamp_str:
+                return Response({"error": "OTP timestamp not found."}, status=status.HTTP_400_BAD_REQUEST)
+
+            try:
+                otp_timestamp = dateutil.parser.isoparse(otp_timestamp_str)
+            except ValueError:
+                return Response({"error": "Invalid OTP timestamp format."}, status=status.HTTP_400_BAD_REQUEST)
+
+            if timezone.now() - otp_timestamp > timezone.timedelta(minutes=5):
                 return Response({"error": "OTP has expired. Please request a new one."}, status=status.HTTP_400_BAD_REQUEST)
 
+            user = User.objects.get(email=email)
             user.is_active = True
             user.save()
 
@@ -76,9 +97,10 @@ class VerifyEmailView(APIView):
             user = authenticate(request, email=email)
             if user is not None:
                 login(request, user)
-
-            serializer = UserProfileSerializer(user.userprofile)
-            return Response(serializer.data, status=status.HTTP_200_OK)
+                serializer = UserProfileSerializer(user.userprofile)
+                return Response(serializer.data, status=status.HTTP_200_OK)
+            else:
+                return Response({"error": "Authentication failed."}, status=status.HTTP_400_BAD_REQUEST)
         else:
             return Response({"error": "Invalid OTP."}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -112,7 +134,6 @@ class LogoutView(APIView):
     def post(self, request):
         logout(request)
         return Response({"message": "Logout successful"}, status=status.HTTP_200_OK)
-
 
 
 class PasswordResetView(GenericAPIView):
@@ -276,3 +297,20 @@ class MessageListView(LoginRequiredMixin, UpdateAPIView):
         ).order_by("-timestamp")
         serializer = self.serializer_class(messages, many=True)
         return JsonResponse(serializer.data, safe=False)
+
+
+@api_view(['POST'])
+def update_user_coins(request):
+    user = request.user
+    coins_to_add = request.data.get('coins', 0)
+
+    if coins_to_add <= 0:
+        return Response({"error": "Invalid coin amount"}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        profile = UserProfile.objects.get(user=user)
+        profile.usercoins += coins_to_add
+        profile.save()
+        return Response({"usercoins": profile.usercoins}, status=status.HTTP_200_OK)
+    except UserProfile.DoesNotExist:
+        return Response({"error": "User profile not found"}, status=status.HTTP_404_NOT_FOUND)

@@ -12,8 +12,6 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.tokens import default_token_generator
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.validators import validate_email
-from django.core.mail import send_mail
-from django.utils.crypto import get_random_string
 
 User = get_user_model()
 
@@ -37,7 +35,6 @@ UNIVERSITY_EMAIL_PATTERNS = {
 class UserRegistrationSerializer(serializers.ModelSerializer):
     university = serializers.CharField(write_only=True)
     gender = serializers.CharField(write_only=True)
-    token = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -48,49 +45,44 @@ class UserRegistrationSerializer(serializers.ModelSerializer):
             "password",
             "university",
             "gender",
-            "token",
         )
         extra_kwargs = {"password": {"write_only": True}}
 
-    def get_token(self, user):
-        return default_token_generator.make_token(user)
-
     def validate_email(self, value):
         university = self.initial_data.get('university')
+
         if university in UNIVERSITY_EMAIL_PATTERNS:
             pattern = UNIVERSITY_EMAIL_PATTERNS[university]
             if not re.match(pattern, value):
-                raise serializers.ValidationError(f"Invalid email address for {university}. Please use a valid student email.")
+                raise serializers.ValidationError(f"Invalid email address for {
+                                                  university}. Please use a valid student email.")
+
+        if User.objects.filter(email=value).exists():
+            raise serializers.ValidationError(
+                'A user with this email already exists!')
         return value
 
     def create(self, validated_data):
         university = validated_data.pop('university')
         gender = validated_data.pop('gender')
 
-        user = User.objects.create_user(
-            username=validated_data['username'],
-            email=validated_data['email'],
-            password=validated_data['password'],
-            is_active=False
-        )
-        UserProfile.objects.create(
-            user=user,
-            university=university,
-            gender=gender,
-        )
-        otp = get_random_string(length=6, allowed_chars='0123456789')
-        send_mail(
-            'Your OTP Code',
-            f'Your OTP code is {otp}',
-            settings.DEFAULT_FROM_EMAIL,
-            [user.email],
-            fail_silently=False,
-        )
+        try:
+            user = User.objects.create_user(
+                username=validated_data['username'],
+                email=validated_data['email'],
+                password=validated_data['password'],
+                is_active=False
+            )
+            UserProfile.objects.create(
+                user=user,
+                university=university,
+                gender=gender,
+            )
+        except Exception as e:
+            raise serializers.ValidationError(
+                f"Failed to create user: {str(e)}")
 
-        validated_data['otp'] = otp
-        
         return user
-
 
 
 class UserProfileSerializer(serializers.ModelSerializer):
@@ -150,7 +142,6 @@ class UserProfileSerializer(serializers.ModelSerializer):
         user.save()
         instance.save()
         return instance
-
 
 
 class CustomPasswordResetSerializer(serializers.Serializer):
