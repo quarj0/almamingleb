@@ -242,7 +242,7 @@ To document the payment functionality for your application, focusing on the endp
 
 ---
 
-## Payments API Documentation
+## Payments
 
 ### Overview
 
