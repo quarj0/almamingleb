@@ -62,35 +62,6 @@ class EmailVerificationView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
 
-class NewOtpRequestView(APIView):
-    def post(self, request, format=None):
-        email = request.data.get('email')
-        if not email:
-            return Response({"error": "Email is required."}, status=status.HTTP_400_BAD_REQUEST)
-
-        try:
-            user = User.objects.get(email=email)
-        except ObjectDoesNotExist:
-            return Response({"error": "User with this email does not exist."}, status=status.HTTP_404_NOT_FOUND)
-
-        # Generate and store OTP
-        otp = generate_otp()
-        request.session['otp'] = otp
-        request.session['email'] = email
-        request.session['otp_timestamp'] = timezone.now(
-        ).isoformat()  # Save as ISO format string
-
-        # Send OTP to user via email
-        email_subject = 'Your OTP Code'
-        email_message = f'Your OTP code is {otp}. It will expire in 5 minutes.'
-        try:
-            send_mail(email_subject, email_message,
-                      settings.EMAIL_HOST_USER, [email])
-            return Response({"message": "OTP has been sent to your email."}, status=status.HTTP_200_OK)
-        except Exception as e:
-            return Response({"error": f"Failed to send OTP. Please try again. Error: {str(e)}"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
-
-
 class LoginView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -141,7 +112,7 @@ class PasswordResetConfirmView(GenericAPIView):
         uid = force_str(urlsafe_base64_decode(uidb64))
         user = get_object_or_404(User, pk=uid)
         if default_token_generator.check_token(user, token):
-            serializer.change_password()
+            serializer.change_password(user)
             return Response({"message": "Password has been reset successfully."}, status=status.HTTP_200_OK)
         else:
             return Response({"message": "Invalid password reset link."}, status=status.HTTP_400_BAD_REQUEST)
@@ -221,6 +192,15 @@ class UserProfileRetrieveUpdateView(generics.RetrieveUpdateAPIView):
         return queryset
 
 
+class UserProfileView(generics.RetrieveUpdateAPIView):
+    serializer_class = UserProfileSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        return UserProfile.objects.filter(user=user)
+
+
 @login_required
 class AccountDeleteView(generics.DestroyAPIView):
     def post(self, request):
@@ -235,15 +215,6 @@ class AccountDeleteView(generics.DestroyAPIView):
                 return JsonResponse({"success": False, "error": "Incorrect password."})
         else:
             return JsonResponse({"success": False, "error": "Invalid request method."})
-
-
-class UserProfileView(generics.RetrieveUpdateAPIView):
-    serializer_class = UserProfileSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_queryset(self):
-        user = self.request.user
-        return UserProfile.objects.filter(user=user)
 
 
 class ProfileListView(generics.ListAPIView):
