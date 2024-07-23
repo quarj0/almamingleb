@@ -13,15 +13,17 @@ from .views import (
     MessageListView,
     AccountDeleteView,
     searchView,
-    VerifyEmailView,
-    LogoutView
+    EmailVerificationView,
+    LogoutView,
+    NewOtpRequestView,
 )
 
 urlpatterns = [
     path('register/', UserRegistrationView.as_view(), name='register'),
     path('login/', LoginView.as_view(), name='login'),
     path('logout/', LogoutView.as_view(), name='logout'),
-    path('verify/email/', VerifyEmailView.as_view(), name='verify_email'),
+    path('verify/email/', EmailVerificationView.as_view(), name='verify_email'),
+    path('new/otp/', NewOtpRequestView.as_view(), name='new_otp'),
     path('update/profile/', UserProfileRetrieveUpdateView.as_view(), name='update_profile'),
     path('password/reset/', PasswordResetView.as_view(), name='password_reset'),
     path('password/reset/confirm/', PasswordResetConfirmView.as_view(), name='confirm_password_reset'),

@@ -122,7 +122,8 @@ class UserProfile(models.Model):
 class EmailVerification(models.Model):
     user = models.OneToOneField(
         User, on_delete=models.CASCADE)
-    otp = models.IntegerField()
+    otp = models.CharField(max_length=6, blank=True, null=True)
+    is_verified = models.BooleanField(default=False)
 
 
 class UserProfileViewers(models.Model):
