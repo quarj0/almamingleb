@@ -48,7 +48,7 @@ Flirts is a university collaborating website designed to connect students within
 
 - **Database**:
 
-  - MySQL: Database management system.
+  - Postgresql: Database management system.
 
 - **Security**:
   - Encryption: End-to-end encryption for messaging.
@@ -60,7 +60,7 @@ Flirts is a university collaborating website designed to connect students within
 
 - Python 3.x
 - Django
-- M+ySQL
+- Postgresql
 - Node.js and npm (if using React or frontend framework)
 
 ### Installation
