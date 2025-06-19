@@ -271,34 +271,3 @@ def update_user_coins(request):
         return Response({"usercoins": profile.usercoins}, status=status.HTTP_200_OK)
     except UserProfile.DoesNotExist:
         return Response({"error": "User profile not found"}, status=status.HTTP_404_NOT_FOUND)
-
-
-# class CustomPasswordResetView(APIView):
-#     def post(self, request, *args, **kwargs):
-#         serializer = CustomPasswordResetSerializer(data=request.data)
-#         if serializer.is_valid():
-#             uid, token = serializer.send_reset_email()
-#             reset_url = f"{request.build_absolute_uri(
-#                 '/reset-password/')}?uid={uid}&token={token}"
-#             send_mail(
-#                 'Password Reset Request',
-#                 f'Please use the following link to reset your password: {
-#                     reset_url}',
-#                 settings.EMAIL_HOST_USER,
-#                 [serializer.validated_data['email']],
-#                 fail_silently=False,
-#             )
-#             return Response({"message": "Password reset email sent."}, status=status.HTTP_200_OK)
-#         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-
-# class CustomChangePasswordView(APIView):
-#     permission_classes = [permissions.IsAuthenticated]
-
-#     def post(self, request, *args, **kwargs):
-#         serializer = CustomChangePasswordSerializer(
-#             data=request.data, context={'request': request})
-#         if serializer.is_valid():
-#             serializer.change_password()
-#             return Response({"message": "Password changed successfully."}, status=status.HTTP_200_OK)
-#         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
