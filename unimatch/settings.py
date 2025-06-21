@@ -1,3 +1,4 @@
+from datetime import timedelta
 from pathlib import Path
 import os
 from decouple import config
@@ -123,23 +124,20 @@ AUTH_PASSWORD_VALIDATORS = [
         "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
 ]
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=5),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "ROTATE_REFRESH_TOKENS": False,
+    "BLACKLIST_AFTER_ROTATION": False,
+    "UPDATE_LAST_LOGIN": False,
 
-# JWT settings
-# JWT_AUTH = {
-#     'AUTH_HEADERS_TYPES': ('JWT',),
-#     'JWT_SECRET_KEY': 's7$q54qj!t9lb**0&g9#p#e_ka%sv3$plx2f$q6gf9rh=bc*ze',
-#     # Example: Token expiration of 1 day
-#     'JWT_EXPIRATION_DELTA': timedelta(days=1),
-#     'JWT_ALLOW_REFRESH': True,
-#     # Example: Refresh token expiration of 7 days
-#     'JWT_REFRESH_EXPIRATION_DELTA': timedelta(days=7),
-# }
-
+    "ALGORITHM": "HS256",
+}
 
 # REST Framework settings
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        # 'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
     ],
 }
 
@@ -172,8 +170,6 @@ STATIC_FILES_DIRS = [
 
 STATIC_ROOT = os.path.join(BASE_DIR, "static")
 
-# Default primary key field type
-# https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
