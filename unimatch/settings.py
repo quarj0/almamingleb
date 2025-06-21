@@ -29,9 +29,47 @@ CORS_WHITELIST = [
 ]
 
 
-PAYSTACK_SECRET_KEY = config('PAYSTACK_SECRET_KEY')
-PAYSTACK_PUBLIC_KEY = config('PAYSTACK_PUBLIC_KEY')
-PAYSTACK_API_BASE_URL = config('PAYSTACK_API_BASE_URL')
+# settings.py - Add these configurations
+
+# MTN Mobile Money API Settings
+MTN_MOMO_BASE_URL = config('MTN_MOMO_BASE_URL',
+                        default='https://sandbox.momodeveloper.mtn.com')
+MTN_MOMO_SUBSCRIPTION_KEY = config('MTN_MOMO_SUBSCRIPTION_KEY')
+MTN_MOMO_USER_ID = config('MTN_MOMO_USER_ID')
+MTN_MOMO_API_KEY = config('MTN_MOMO_API_KEY')
+MTN_MOMO_TARGET_configIRONMENT = config(
+    'MTN_MOMO_TARGET_configIRONMENT', default='sandbox')
+
+# Vodafone Cash API Settings (if you want to add it later)
+VODAFONE_CASH_BASE_URL = config('VODAFONE_CASH_BASE_URL', default='')
+VODAFONE_CASH_API_KEY = config('VODAFONE_CASH_API_KEY', default='')
+
+# AirtelTigo Money API Settings (if you want to add it later)
+AIRTELTIGO_BASE_URL = config('AIRTELTIGO_BASE_URL', default='')
+AIRTELTIGO_API_KEY = config('AIRTELTIGO_API_KEY', default='')
+
+# Payment webhook settings
+PAYMENT_WEBHOOK_SECRET = config('PAYMENT_WEBHOOK_SECRET')
+
+# Logging configuration for payments
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {
+        'payment_file': {
+            'level': 'INFO',
+            'class': 'logging.FileHandler',
+            'filename': 'logs/payments.log',
+        },
+    },
+    'loggers': {
+        'payment': {
+            'handlers': ['payment_file'],
+            'level': 'INFO',
+            'propagate': True,
+        },
+    },
+}
 
 
 INSTALLED_APPS = [
@@ -103,7 +141,6 @@ DATABASES = {
         'PORT': config('DATABASE_PORT', cast=int),
         'USER': config('DATABASE_USER'),
         'PASSWORD': config('DATABASE_PASSWORD'),
-        'CHARACTER_SET': config('DEFAULT_CHARSET'),
     }
 }
 

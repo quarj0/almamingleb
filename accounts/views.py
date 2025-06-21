@@ -231,7 +231,7 @@ class CreateSubscription(Mutation):
             price = tier.monthly_price if input.billing_cycle == 'monthly' else tier.annual_price
 
             stripe_subscription = stripe.Subscription.create(
-                customer=user.profile.stripe_customer_id,  # You'll need to create this
+                customer=user.profile.stripe_customer_id,  
                 items=[{
                     'price_data': {
                         'currency': 'usd',
