@@ -6,6 +6,7 @@ from .models import (
 from typing import List, Optional, Dict, Any
 import math
 import random
+import string
 from datetime import timedelta, date
 from django.utils import timezone
 from django.db.models import Q, Exists, OuterRef
@@ -17,6 +18,51 @@ from django.contrib.auth.models import User
 from django.core.mail import send_mail
 from .models import UserProfile
 from payment.models import PremiumSubscription, PremiumTier
+
+
+class EmailService:
+    @staticmethod
+    def send_verification_email(user: User) -> bool:
+        """Send email verification OTP"""
+        try:
+            # Generate OTP code
+            otp = ''.join(random.choices(string.digits, k=6))
+
+            # Save OTP
+            user.profile.email_verification_code = otp
+            user.profile.email_verification_sent_at = timezone.now()
+            user.profile.save()
+
+            # Send email
+            send_mail(
+                'Verify Your Email - Flirts',
+                f'Your verification code is: {otp}\nThis code will expire in 10 minutes.',
+                settings.DEFAULT_FROM_EMAIL,
+                [user.email],
+                fail_silently=False
+            )
+            return True
+        except Exception as e:
+            print(f"Failed to send verification email: {e}")
+            return False
+
+    @staticmethod
+    def send_password_reset_email(user: User, reset_url: str) -> bool:
+        """Send password reset email"""
+        try:
+            send_mail(
+                'Reset Your Password - Flirts',
+                f'Click the following link to reset your password: {reset_url}\n'
+                'This link will expire in 1 hour.\n\n'
+                'If you did not request this password reset, please ignore this email.',
+                settings.DEFAULT_FROM_EMAIL,
+                [user.email],
+                fail_silently=False
+            )
+            return True
+        except Exception as e:
+            print(f"Failed to send password reset email: {e}")
+            return False
 
 
 class PaymentService:

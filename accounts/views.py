@@ -1,6 +1,14 @@
 from rest_framework import status, viewsets, permissions
 from rest_framework.decorators import action
 from .permissions import IsPremiumUser
+from .serializers import (
+    PasswordResetSerializer, PasswordResetConfirmSerializer,
+    ChangePasswordSerializer, AccountDeleteSerializer
+)
+import random
+import string
+from django.core.cache import cache
+from django.conf import settings
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -36,6 +44,7 @@ from payment.models import PremiumTier
 
 logger = logging.getLogger(__name__)
 
+
 class StandardResultsSetPagination(PageNumberPagination):
     page_size = 20
     page_size_query_param = 'page_size'
@@ -60,6 +69,12 @@ class AuthenticationAPIView(APIView):
             return self.register(request)
         elif action == 'login':
             return self.login(request)
+        elif action == 'reset_password':
+            return self.reset_password(request)
+        elif action == 'change_password':
+            return self.change_password(request)
+        elif action == 'delete':
+            return self.delete_account(request)
         elif action == 'verify-email':
             return self.verify_email(request)
         elif action == 'resend-otp':
@@ -162,6 +177,146 @@ class AuthenticationAPIView(APIView):
                 'error': 'User not found or already verified'
             }, status=status.HTTP_404_NOT_FOUND)
 
+    def refresh_token(self, request):
+        """Refresh access token using refresh token"""
+        refresh_token = request.data.get('refresh_token')
+        if not refresh_token:
+            return Response({
+                'error': 'Refresh token is required'
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            refresh = RefreshToken(refresh_token)
+            user = refresh.user
+
+            return Response({
+                'success': True,
+                'tokens': {
+                    'access': str(refresh.access_token),
+                    'refresh': str(refresh)
+                },
+                'user': UserProfileSerializer(user.profile, context={'request': request}).data
+            })
+
+        except Exception as e:
+            logger.error(f"Token refresh failed: {e}")
+            return Response({
+                'error': 'Invalid refresh token'
+            }, status=status.HTTP_401_UNAUTHORIZED)
+
+    def reset_password(self, request):
+        """Initialize password reset process"""
+        serializer = PasswordResetSerializer(data=request.data)
+        if serializer.is_valid():
+            try:
+                email = serializer.validated_data['email']
+                user = User.objects.get(email=email, is_active=True)
+
+                # Generate reset token
+                token = ''.join(random.choices(
+                    string.ascii_letters + string.digits, k=32))
+
+                # Store token in cache with expiry
+                cache_key = f"pwd_reset_{token}"
+                cache.set(cache_key, user.id, timeout=3600)  # 1 hour expiry
+
+                # Send reset email
+                reset_url = f"{settings.FRONTEND_URL}/reset-password?token={token}&email={email}"
+                EmailService.send_password_reset_email(user, reset_url)
+
+                return Response({
+                    'success': True,
+                    'message': 'Password reset instructions sent to your email'
+                })
+            except User.DoesNotExist:
+                # Return success even if email not found for security
+                return Response({
+                    'success': True,
+                    'message': 'If an account exists with this email, reset instructions have been sent'
+                })
+            except Exception as e:
+                logger.error(f"Password reset failed: {e}")
+                return Response({
+                    'error': 'Failed to process password reset'
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def change_password(self, request):
+        """Change user password"""
+        if not request.user.is_authenticated:
+            return Response({
+                'error': 'Authentication required'
+            }, status=status.HTTP_401_UNAUTHORIZED)
+
+        serializer = ChangePasswordSerializer(
+            data=request.data, context={'request': request})
+        if serializer.is_valid():
+            try:
+                # Change password
+                user = request.user
+                user.set_password(serializer.validated_data['new_password'])
+                user.save()
+
+                # Invalidate all existing tokens
+                RefreshToken.for_user(user)
+
+                return Response({
+                    'success': True,
+                    'message': 'Password changed successfully. Please login with your new password.'
+                })
+            except Exception as e:
+                logger.error(f"Password change failed: {e}")
+                return Response({
+                    'error': 'Failed to change password'
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    def delete_account(self, request):
+        """Delete user account"""
+        if not request.user.is_authenticated:
+            return Response({
+                'error': 'Authentication required'
+            }, status=status.HTTP_401_UNAUTHORIZED)
+
+        serializer = AccountDeleteSerializer(
+            data=request.data, context={'request': request})
+        if serializer.is_valid():
+            try:
+                user = request.user
+
+                # Store deletion reason if provided
+                delete_reason = serializer.validated_data.get('delete_reason')
+                if delete_reason:
+                    logger.info(
+                        f"Account deletion reason for user {user.id}: {delete_reason}")
+
+                # Perform cleanup
+                # Cancel premium subscription if exists
+                if hasattr(user, 'premium_subscription'):
+                    PaymentService.cancel_subscription(user)
+
+                # Delete user and related data
+                user.is_active = False
+                # Preserve email history
+                user.email = f"deleted_{user.id}_{user.email}"
+                # Preserve username history
+                user.username = f"deleted_{user.id}_{user.username}"
+                user.save()
+
+                return Response({
+                    'success': True,
+                    'message': 'Account deleted successfully'
+                })
+            except Exception as e:
+                logger.error(f"Account deletion failed: {e}")
+                return Response({
+                    'error': 'Failed to delete account'
+                }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
 
 class LogoutView(APIView):
     """Handle user logout"""
@@ -182,7 +337,6 @@ class LogoutView(APIView):
             return Response({
                 'error': 'Invalid token'
             }, status=status.HTTP_400_BAD_REQUEST)
-
 
 
 # Profile Management Views
@@ -282,10 +436,10 @@ class UserProfileViewSet(viewsets.ModelViewSet):
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
     @action(detail=True, methods=['post'])
-    def view(self, request, pk=None):
+    def view(self, request, user_id=None):
         """Record profile view and return profile data"""
         try:
-            viewed_user = get_object_or_404(User, pk=pk)
+            viewed_user = get_object_or_404(User, pk=user_id)
 
             # Don't record self-views
             if viewed_user != request.user:
@@ -357,7 +511,6 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         }
 
         return Response(stats)
-
 
 
 # Matching and Swiping Views
@@ -809,10 +962,11 @@ class FavoriteViewSet(viewsets.ModelViewSet):
 
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    def destroy(self, request, pk=None):
+    def destroy(self, request, user_id=None):
         """Remove from favorites"""
         try:
-            favorite = get_object_or_404(Favorite, pk=pk, user=request.user)
+            favorite = get_object_or_404(
+                Favorite, pk=user_id, user=request.user)
             favorite.delete()
 
             return Response({
@@ -891,11 +1045,11 @@ class NotificationViewSet(viewsets.ReadOnlyModelViewSet):
         ).order_by('-created_at')
 
     @action(detail=True, methods=['patch'])
-    def mark_read(self, request, pk=None):
+    def mark_read(self, request, user_id=None):
         """Mark notification as read"""
         try:
             notification = get_object_or_404(
-                Notification, pk=pk, user=request.user)
+                Notification, pk=user_id, user=request.user)
             notification.is_read = True
             notification.save()
 

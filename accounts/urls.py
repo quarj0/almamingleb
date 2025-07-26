@@ -18,17 +18,23 @@ urlpatterns = [
     path('auth/refresh-token/', AuthenticationAPIView.as_view(),
          {'action': 'refresh-token'}, name='auth-refresh-token'),
     path('auth/logout/', LogoutView.as_view(), name='auth-logout'),
+    path('auth/reset-password/', AuthenticationAPIView.as_view(),
+         {'action': 'reset_password'}, name='auth-reset-password'),
+    path('auth/change-password/', AuthenticationAPIView.as_view(),
+         {'action': 'change_password'}, name='auth-change-password'),
+    path('auth/delete-account/', AuthenticationAPIView.as_view(),
+         {'action': 'delete'}, name='auth-delete-account'),
 
     # User Profile endpoints
     path('profiles/', UserProfileViewSet.as_view(
         {'get': 'list', 'post': 'create'}), name='profile-list'),
-    path('profiles/<int:pk>/', UserProfileViewSet.as_view(
+    path('profiles/<int:user_id>/', UserProfileViewSet.as_view(
         {'get': 'retrieve', 'put': 'update', 'patch': 'partial_update', 'delete': 'destroy'}), name='profile-detail'),
     path('profiles/me/',
          UserProfileViewSet.as_view({'get': 'me', 'patch': 'me'}), name='profile-me'),
     path('profiles/discover/',
          UserProfileViewSet.as_view({'get': 'discover'}), name='profile-discover'),
-    path('profiles/<int:pk>/view/',
+    path('profiles/<int:user_id>/view/',
          UserProfileViewSet.as_view({'post': 'view'}), name='profile-view'),
     path('profiles/viewers/',
          UserProfileViewSet.as_view({'get': 'viewers'}), name='profile-viewers'),
@@ -45,9 +51,9 @@ urlpatterns = [
 
     # Match endpoints
     path('matches/', MatchViewSet.as_view({'get': 'list'}), name='match-list'),
-    path('matches/<int:pk>/',
+    path('matches/<int:user_id>/',
          MatchViewSet.as_view({'get': 'retrieve'}), name='match-detail'),
-    path('matches/<int:pk>/unmatch/',
+    path('matches/<int:user_id>/unmatch/',
          MatchViewSet.as_view({'delete': 'unmatch'}), name='match-unmatch'),
     path('matches/conversations/',
          MatchViewSet.as_view({'get': 'conversations'}), name='match-conversations'),
@@ -55,7 +61,7 @@ urlpatterns = [
     # Message endpoints
     path('messages/',
          MessageViewSet.as_view({'get': 'list', 'post': 'create'}), name='message-list'),
-    path('messages/<int:pk>/', MessageViewSet.as_view(
+    path('messages/<int:user_id>/', MessageViewSet.as_view(
         {'get': 'retrieve', 'put': 'update', 'patch': 'partial_update', 'delete': 'destroy'}), name='message-detail'),
     path('messages/conversation/',
          MessageViewSet.as_view({'get': 'conversation'}), name='message-conversation'),
@@ -72,7 +78,7 @@ urlpatterns = [
     # Favorite endpoints
     path('favorites/',
          FavoriteViewSet.as_view({'get': 'list', 'post': 'create'}), name='favorite-list'),
-    path('favorites/<int:pk>/', FavoriteViewSet.as_view(
+    path('favorites/<int:user_id>/', FavoriteViewSet.as_view(
         {'get': 'retrieve', 'delete': 'destroy'}), name='favorite-detail'),
 
     # User Preferences endpoint
@@ -81,9 +87,9 @@ urlpatterns = [
     # Notification endpoints
     path('notifications/',
          NotificationViewSet.as_view({'get': 'list'}), name='notification-list'),
-    path('notifications/<int:pk>/',
+    path('notifications/<int:user_id>/',
          NotificationViewSet.as_view({'get': 'retrieve'}), name='notification-detail'),
-    path('notifications/<int:pk>/mark_read/',
+    path('notifications/<int:user_id>/mark_read/',
          NotificationViewSet.as_view({'patch': 'mark_read'}), name='notification-mark-read'),
     path('notifications/mark_all_read/', NotificationViewSet.as_view(
         {'patch': 'mark_all_read'}), name='notification-mark-all-read'),
