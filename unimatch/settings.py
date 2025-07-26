@@ -1,3 +1,4 @@
+from datetime import timedelta
 from pathlib import Path
 import os
 from decouple import config
@@ -40,6 +41,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django_filters",
     "channels",
     "corsheaders",
     "rest_framework",
@@ -96,15 +98,17 @@ EMAIL_USE_TLS = config('EMAIL_USE_TLS')
 # Database configuration
 DATABASES = {
     'default': {
-        'ENGINE': config('DATABASE_ENGINE'),
-        'NAME': config('DATABASE_NAME'),
-        'HOST': config('DATABASE_HOST'),
-        'PORT': config('DATABASE_PORT', cast=int),
-        'USER': config('DATABASE_USER'),
-        'PASSWORD': config('DATABASE_PASSWORD'),
-        'CHARACTER_SET': config('DEFAULT_CHARSET'),
+        'ENGINE': 'django.db.backends.sqlite3',
+        'NAME': BASE_DIR / 'db.sqlite3',
     }
 }
+# If using PostgreSQL from supabase along with dj-database-url, uncomment the following lines and configure accordingly
+
+# 'default': dj_database_url.config(
+#     default=config('DATABASE_URL', default='postgres://user:password@localhost/dbname'),
+#     conn_max_age=600,
+#     ssl_require=config('DATABASE_SSL_REQUIRE', default=False, cast=bool)
+# )
 
 # Password validation
 # https://docs.djangoproject.com/en/4.2/ref/settings/#auth-password-validators
@@ -125,21 +129,20 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 
 # JWT settings
-# JWT_AUTH = {
-#     'AUTH_HEADERS_TYPES': ('JWT',),
-#     'JWT_SECRET_KEY': 's7$q54qj!t9lb**0&g9#p#e_ka%sv3$plx2f$q6gf9rh=bc*ze',
-#     # Example: Token expiration of 1 day
-#     'JWT_EXPIRATION_DELTA': timedelta(days=1),
-#     'JWT_ALLOW_REFRESH': True,
-#     # Example: Refresh token expiration of 7 days
-#     'JWT_REFRESH_EXPIRATION_DELTA': timedelta(days=7),
-# }
+JWT_AUTH = {
+    'AUTH_HEADERS_TYPES': ('JWT',),
+    # Example: Token expiration of 1 day
+    'JWT_EXPIRATION_DELTA': timedelta(days=1),
+    'JWT_ALLOW_REFRESH': True,
+    # Example: Refresh token expiration of 7 days
+    'JWT_REFRESH_EXPIRATION_DELTA': timedelta(days=7),
+}
 
 
 # REST Framework settings
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
-        # 'rest_framework_simplejwt.authentication.JWTAuthentication',
+        'rest_framework_simplejwt.authentication.JWTAuthentication',
     ],
 }
 

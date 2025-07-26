@@ -70,7 +70,6 @@ def payment_webhook(request):
         payment = Payment.objects.get(reference=reference)
         user_profile = UserProfile.objects.get(user=payment.user)
         if event == 'charge.success':
-            # Assume `amount` field in Payment represents the number of coins purchased
             user_profile.usercoins += payment.amount
             payment.status = 'completed'
         else:

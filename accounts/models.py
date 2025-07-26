@@ -1,3 +1,5 @@
+from datetime import timedelta
+from django.utils import timezone
 from django.db import models
 from django.contrib.auth.models import User
 
@@ -99,33 +101,6 @@ def user_profile_picture_path(self, filename):
     return f"profile_picture/{self.username}/{filename}"
 
 
-class UserProfile(models.Model):
-    user = models.OneToOneField(
-        User, on_delete=models.CASCADE, related_name='profile')
-    email = models.EmailField(
-        max_length=255, unique=True, null=True, blank=True)
-    university = models.CharField(max_length=255, choices=university_choices)
-    gender = models.CharField(max_length=50, null=True)
-    profile_picture = models.ImageField(
-        upload_to='profile_pictures/', null=True, blank=True)
-    basic_information = models.TextField(null=True, blank=True)
-    passions = models.TextField(null=True, blank=True)
-    about_section = models.TextField(null=True, blank=True)
-    gallery = models.ImageField(upload_to='galleries/', null=True, blank=True)
-    fernet_key = models.CharField(max_length=44, blank=True, null=True)
-    usercoins = models.IntegerField(default=0)
-
-    def __str__(self):
-        return self.user.username
-
-
-class EmailVerification(models.Model):
-    user = models.OneToOneField(
-        User, on_delete=models.CASCADE)
-    otp = models.CharField(max_length=6, blank=True, null=True)
-    is_verified = models.BooleanField(default=False)
-
-
 class UserProfileViewers(models.Model):
     viewer = models.ForeignKey(
         User,
@@ -154,6 +129,283 @@ class Favorite(models.Model):
         return f"{self.user.username} favorited {self.favorite_user.username}"
 
 
+class PremiumTier(models.Model):
+    name = models.CharField(max_length=50)
+    description = models.TextField()
+    monthly_price = models.DecimalField(max_digits=6, decimal_places=2)
+    annual_price = models.DecimalField(max_digits=6, decimal_places=2)
+    features = models.JSONField(default=dict)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return self.name
+
+
+class PremiumSubscription(models.Model):
+    BILLING_CHOICES = [
+        ('monthly', 'Monthly'),
+        ('annual', 'Annual'),
+    ]
+
+    STATUS_CHOICES = [
+        ('active', 'Active'),
+        ('canceled', 'Canceled'),
+        ('expired', 'Expired'),
+        ('pending', 'Pending'),
+    ]
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name='premium_subscription')
+    tier = models.ForeignKey(PremiumTier, on_delete=models.CASCADE)
+    billing_cycle = models.CharField(max_length=10, choices=BILLING_CHOICES)
+    status = models.CharField(
+        max_length=10, choices=STATUS_CHOICES, default='pending')
+    start_date = models.DateTimeField(auto_now_add=True)
+    end_date = models.DateTimeField()
+    auto_renew = models.BooleanField(default=True)
+    stripe_subscription_id = models.CharField(
+        max_length=255, blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def is_active(self):
+        return self.status == 'active' and self.end_date > timezone.now()
+
+    def __str__(self):
+        return f"{self.user.username} - {self.tier.name}"
+
+
+class Like(models.Model):
+    LIKE_TYPES = [
+        ('regular', 'Regular'),
+        ('super', 'Super Like'),
+    ]
+
+    liker = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='given_likes')
+    liked_user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='received_likes')
+    like_type = models.CharField(
+        max_length=10, choices=LIKE_TYPES, default='regular')
+    is_match = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('liker', 'liked_user')
+
+    def __str__(self):
+        return f"{self.liker.username} {'super ' if self.like_type == 'super' else ''}liked {self.liked_user.username}"
+
+
+class Match(models.Model):
+    """
+    Represents a match between two users.
+
+    Attributes:
+        user1 (User): The first user in the match.
+        user2 (User): The second user in the match.
+        is_active (bool): Indicates if the match is currently active.
+        created_at (datetime): The timestamp when the match was created.
+
+    Meta:
+        unique_together: Ensures that each pair of users can only have one match.
+
+    Methods:
+        __str__(): Returns a string representation of the match, showing both usernames.
+    """
+    user1 = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='matches_as_user1')
+    user2 = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='matches_as_user2')
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user1', 'user2')
+
+    def __str__(self):
+        return f"Match: {self.user1.username} & {self.user2.username}"
+
+
+class ProfileBoost(models.Model):
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='profile_boosts')
+    start_time = models.DateTimeField(auto_now_add=True)
+    end_time = models.DateTimeField()
+    is_active = models.BooleanField(default=True)
+
+    def save(self, *args, **kwargs):
+        if not self.end_time:
+            self.end_time = self.start_time + timedelta(minutes=30)
+        super().save(*args, **kwargs)
+
+    def is_currently_active(self):
+        return self.is_active and self.end_time > timezone.now()
+
+    def __str__(self):
+        return f"{self.user.username} - Boost until {self.end_time}"
+
+
+class UserPreferences(models.Model):
+    GENDER_PREFERENCES = [
+        ('male', 'Men'),
+        ('female', 'Women'),
+        ('both', 'Everyone'),
+    ]
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name='preferences')
+    interested_in = models.CharField(
+        max_length=10, choices=GENDER_PREFERENCES, default='both')
+    min_age = models.IntegerField(default=18)
+    max_age = models.IntegerField(default=35)
+    max_distance = models.IntegerField(default=50)  # in kilometers
+    show_me_on_app = models.BooleanField(default=True)
+    incognito_mode = models.BooleanField(default=False)
+    notifications_matches = models.BooleanField(default=True)
+    notifications_messages = models.BooleanField(default=True)
+    notifications_likes = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} preferences"
+
+
+class SwipeHistory(models.Model):
+    ACTION_CHOICES = [
+        ('like', 'Like'),
+        ('pass', 'Pass'),
+        ('super_like', 'Super Like'),
+    ]
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='swipe_history')
+    swiped_user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='swiped_by')
+    action = models.CharField(max_length=15, choices=ACTION_CHOICES)
+    timestamp = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'swiped_user')
+
+    def __str__(self):
+        return f"{self.user.username} {self.action} {self.swiped_user.username}"
+
+
+class Report(models.Model):
+    REPORT_REASONS = [
+        ('fake_profile', 'Fake Profile'),
+        ('inappropriate_photos', 'Inappropriate Photos'),
+        ('harassment', 'Harassment'),
+        ('spam', 'Spam'),
+        ('underage', 'Underage'),
+        ('other', 'Other'),
+    ]
+
+    reporter = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='reports_made')
+    reported_user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='reports_received')
+    reason = models.CharField(max_length=50, choices=REPORT_REASONS)
+    description = models.TextField(blank=True)
+    is_resolved = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    resolved_at = models.DateTimeField(blank=True, null=True)
+
+    def __str__(self):
+        return f"Report: {self.reporter.username} -> {self.reported_user.username}"
+
+
+class BlockedUser(models.Model):
+    blocker = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='blocked_users')
+    blocked_user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='blocked_by')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('blocker', 'blocked_user')
+
+    def __str__(self):
+        return f"{self.blocker.username} blocked {self.blocked_user.username}"
+
+
+class UserProfile(models.Model):
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name='profile')
+    email = models.EmailField(
+        max_length=255, unique=True, null=True, blank=True)
+    university = models.CharField(max_length=255, choices=university_choices)
+    gender = models.CharField(max_length=50, null=True)
+    age = models.IntegerField(null=True, blank=True)
+
+    # Profile content
+    profile_picture = models.ImageField(
+        upload_to='profile_pictures/', null=True, blank=True)
+    basic_information = models.TextField(null=True, blank=True)
+    passions = models.TextField(null=True, blank=True)
+    about_section = models.TextField(null=True, blank=True)
+    gallery = models.ImageField(upload_to='galleries/', null=True, blank=True)
+
+    # Verification and premium status
+    is_verified = models.BooleanField(default=False)
+    verification_date = models.DateTimeField(
+        null=True, blank=True)
+
+    # Activity tracking
+    last_active = models.DateTimeField(auto_now=True)
+    date_joined = models.DateTimeField(auto_now_add=True)
+
+    # Premium features usage
+    daily_swipes_count = models.IntegerField(default=0)
+    last_swipe_reset = models.DateField(auto_now_add=True)
+    super_likes_remaining = models.IntegerField(default=1)
+    boosts_remaining = models.IntegerField(default=0)
+
+    # Settings
+    incognito_mode = models.BooleanField(default=False)
+
+    # Existing fields
+    fernet_key = models.CharField(max_length=44, blank=True, null=True)
+    usercoins = models.IntegerField(default=0)
+
+    @property
+    def is_premium(self):
+        """Check if user has active premium subscription"""
+        try:
+            return self.user.premium_subscription.is_active()
+        except:
+            return False
+
+    def can_swipe(self):
+        """Check if user can perform more swipes today"""
+        from datetime import date
+
+        # Reset daily count if it's a new day
+        if self.last_swipe_reset < date.today():
+            self.daily_swipes_count = 0
+            self.last_swipe_reset = date.today()
+            self.save()
+
+        # Premium users have unlimited swipes
+        if self.is_premium:
+            return True
+
+        # Free users limited to 50 swipes per day
+        return self.daily_swipes_count < 50
+
+    def reset_daily_limits(self):
+        """Reset daily limits (called by daily cron job)"""
+        self.daily_swipes_count = 0
+        self.super_likes_remaining = 1
+        self.save()
+
+    def __str__(self):
+        return self.user.username
+
+
 class Message(models.Model):
     sender = models.ForeignKey(
         User, on_delete=models.CASCADE, related_name='sent_messages')
@@ -161,6 +413,127 @@ class Message(models.Model):
         User, on_delete=models.CASCADE, related_name='received_messages')
     content = models.TextField()
     timestamp = models.DateTimeField(auto_now_add=True)
+    is_read = models.BooleanField(default=False)
+    read_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ('timestamp',)
+
+    def mark_as_read(self):
+        if not self.is_read:
+            self.is_read = True
+            self.read_at = timezone.now()
+            self.save()
+
+    def __str__(self):
+        return f"{self.sender.username} -> {self.recipient.username}: {self.content[:50]}"
+
+
+class UserLocation(models.Model):
+    """Store user location for distance-based matching"""
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name='location')
+    latitude = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True)
+    longitude = models.DecimalField(
+        max_digits=9, decimal_places=6, null=True, blank=True)
+    city = models.CharField(max_length=100, blank=True)
+    country = models.CharField(max_length=100, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username} - {self.city}, {self.country}"
+
+
+class Photo(models.Model):
+    """Separate model for multiple photos per user"""
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='photos')
+    image = models.ImageField(upload_to='user_photos/')
+    is_profile_picture = models.BooleanField(default=False)
+    order = models.PositiveIntegerField(default=0)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['order', '-uploaded_at']
+
+    def __str__(self):
+        return f"{self.user.username} - Photo {self.order}"
+
+
+class Interest(models.Model):
+    """Predefined interests for better matching"""
+    name = models.CharField(max_length=50, unique=True)
+    # e.g., 'sports', 'music', 'hobbies'
+    category = models.CharField(max_length=50)
+    is_active = models.BooleanField(default=True)
+
+    def __str__(self):
+        return self.name
+
+
+class UserInterest(models.Model):
+    """Many-to-many relationship between users and interests"""
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='interests')
+    interest = models.ForeignKey(Interest, on_delete=models.CASCADE)
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('user', 'interest')
+
+
+class Notification(models.Model):
+    NOTIFICATION_TYPES = [
+        ('match', 'New Match'),
+        ('message', 'New Message'),
+        ('like', 'Someone Liked You'),
+        ('super_like', 'Someone Super Liked You'),
+        ('profile_visit', 'Profile Visit'),
+        ('premium_expired', 'Premium Expired'),
+    ]
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name='notifications')
+    type = models.CharField(max_length=20, choices=NOTIFICATION_TYPES)
+    title = models.CharField(max_length=100)
+    message = models.TextField()
+    is_read = models.BooleanField(default=False)
+    data = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"{self.user.username} - {self.title}"
+
+
+class AppSettings(models.Model):
+    """Global app settings"""
+    key = models.CharField(max_length=100, unique=True)
+    value = models.TextField()
+    description = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.key
+
+
+class EmailVerification(models.Model):
+    user = models.OneToOneField(User, on_delete=models.CASCADE)
+    otp = models.CharField(max_length=6, blank=True, null=True)
+    is_verified = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+
+    def save(self, *args, **kwargs):
+        if not self.expires_at and self.otp:
+            self.expires_at = timezone.now() + timedelta(minutes=5)
+        super().save(*args, **kwargs)
+
+    def is_expired(self):
+        return timezone.now() > self.expires_at if self.expires_at else False
+
+    def __str__(self):
+        return f"{self.user.username} - {'Verified' if self.is_verified else 'Pending'}"

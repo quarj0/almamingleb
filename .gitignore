@@ -2,3 +2,5 @@
 .cnf
 .cnf*
 .ignore
+.venv
+*.venv
