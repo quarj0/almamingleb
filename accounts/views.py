@@ -183,9 +183,9 @@ class LogoutView(APIView):
                 'error': 'Invalid token'
             }, status=status.HTTP_400_BAD_REQUEST)
 
+
+
 # Profile Management Views
-
-
 class UserProfileViewSet(viewsets.ModelViewSet):
     """Complete user profile management"""
     serializer_class = UserProfileSerializer
@@ -358,9 +358,9 @@ class UserProfileViewSet(viewsets.ModelViewSet):
 
         return Response(stats)
 
+
+
 # Matching and Swiping Views
-
-
 class SwipeAPIView(APIView):
     """Handle swiping actions (like/pass/super like)"""
     permission_classes = [permissions.IsAuthenticated]

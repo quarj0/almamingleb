@@ -11,7 +11,7 @@ urlpatterns = [
          {'action': 'register'}, name='auth-register'),
     path('auth/login/', AuthenticationAPIView.as_view(),
          {'action': 'login'}, name='auth-login'),
-    path('auth/verify-email/', AuthenticationAPIView.as_view(),
+    path('auth/verify/email/', AuthenticationAPIView.as_view(),
          {'action': 'verify-email'}, name='auth-verify-email'),
     path('auth/resend-otp/', AuthenticationAPIView.as_view(),
          {'action': 'resend-otp'}, name='auth-resend-otp'),

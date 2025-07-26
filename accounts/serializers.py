@@ -173,7 +173,7 @@ class EmailVerificationSerializer(serializers.Serializer):
 
     def validate_otp(self, value):
         if not re.match(r'^\d{6}$', value):
-            raise serializers.ValidationError("OTP must be exactly 6 digits.")
+            raise serializers.ValidationError("Invalid OTP code.")
         return value
 
     def validate(self, data):

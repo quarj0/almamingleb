@@ -9,7 +9,6 @@ import random
 from datetime import timedelta, date
 from django.utils import timezone
 from django.db.models import Q, Exists, OuterRef
-from datetime import timedelta, timezone
 import requests
 import json
 from decimal import Decimal
