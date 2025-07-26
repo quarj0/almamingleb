@@ -10,13 +10,14 @@ from .serializers import PaymentSerializer
 import uuid
 from accounts.models import UserProfile
 
+
 @api_view(['POST'])
 def initiate_payment(request):
     serializer = PaymentSerializer(data=request.data)
     if serializer.is_valid():
         amount = serializer.validated_data['amount']
         email = serializer.validated_data['email']
-        reference = str(uuid.uuid4())  # Generate a unique reference
+        reference = str(uuid.uuid4())
         payment = Payment.objects.create(
             amount=amount, reference=reference, status='initiated')
 
@@ -27,12 +28,12 @@ def initiate_payment(request):
 
         payload = {
             "email": email,
-            "amount": int(amount * 100),  
+            "amount": int(amount * 100),
             "reference": reference
         }
 
         response = requests.post(
-            f'{settings.PAYSTACK_API_BASE_URL}/transaction/initialize', json=payload, headers=headers)
+            'https://api.paystack.co/transaction/initialize', json=payload, headers=headers)
 
         if response.status_code == 200:
             response_data = response.json()

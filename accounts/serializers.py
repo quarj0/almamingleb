@@ -12,9 +12,10 @@ import random
 import string
 from django.db import models
 
+from payment.models import PremiumSubscription, PremiumTier
 from .models import (
     EmailVerification, Favorite, UserProfileViewers, UserProfile,
-    Message, Like, Match, PremiumSubscription, PremiumTier,
+    Message, Like, Match,
     ProfileBoost, UserPreferences, university_choices, Notification
 )
 

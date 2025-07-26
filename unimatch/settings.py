@@ -9,6 +9,9 @@ SECRET_KEY = config("SECRET_KEY")
 
 DEBUG = config("DEBUG", default=False, cast=bool)
 
+PAYSTACK_SECRET_KEY = config("PAYSTACK_SECRET_KEY", default="")
+PAYSTACK_PUBLIC_KEY = config("PAYSTACK_PUBLIC_KEY", default="")
+PAYSTACK_API_BASE_URL = "https://api.paystack.co"
 ALLOWED_HOSTS = [
     "localhost",
     "127.0.0.1",
@@ -18,44 +21,6 @@ ALLOWED_HOSTS = [
 CORS_ALLOW_ALL_ORIGINS = True
 CORS_WHITELIST = []
 
-# MTN Mobile Money
-MTN_MOMO_BASE_URL = config(
-    "MTN_MOMO_BASE_URL", default="https://sandbox.momodeveloper.mtn.com")
-MTN_MOMO_SUBSCRIPTION_KEY = config("MTN_MOMO_SUBSCRIPTION_KEY", default="")
-MTN_MOMO_USER_ID = config("MTN_MOMO_USER_ID", default="")
-MTN_MOMO_API_KEY = config("MTN_MOMO_API_KEY", default="")
-MTN_MOMO_TARGET_ENVIRONMENT = config(
-    "MTN_MOMO_TARGET_ENVIRONMENT", default="sandbox")
-
-# Vodafone Cash
-VODAFONE_CASH_BASE_URL = config("VODAFONE_CASH_BASE_URL", default="")
-VODAFONE_CASH_API_KEY = config("VODAFONE_CASH_API_KEY", default="")
-
-# AirtelTigo
-AIRTELTIGO_BASE_URL = config("AIRTELTIGO_BASE_URL", default="")
-AIRTELTIGO_API_KEY = config("AIRTELTIGO_API_KEY", default="")
-
-# Payment webhook
-PAYMENT_WEBHOOK_SECRET = config("PAYMENT_WEBHOOK_SECRET", default="")
-
-LOGGING = {
-    "version": 1,
-    "disable_existing_loggers": False,
-    "handlers": {
-        "payment_file": {
-            "level": "INFO",
-            "class": "logging.FileHandler",
-            "filename": BASE_DIR / "logs/payments.log",
-        },
-    },
-    "loggers": {
-        "payment": {
-            "handlers": ["payment_file"],
-            "level": "INFO",
-            "propagate": True,
-        },
-    },
-}
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -64,6 +29,8 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "cloudinary_storage",
+    "cloudinary",
     "django_filters",
     "channels",
     "corsheaders",
@@ -143,18 +110,20 @@ REST_FRAMEWORK = {
     ],
 }
 
-LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
-USE_I18N = True
-USE_TZ = True
-
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
 
+CLOUDINARY_STORAGE = {
+    'CLOUD_NAME': 'your_cloud_name',
+    'API_KEY': 'your_api_key',
+    'API_SECRET': 'your_api_secret'
+}
+
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+DEFAULT_FILE_STORAGE = 'cloudinary_storage.storage.MediaCloudinaryStorage'
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -166,3 +135,28 @@ CHANNEL_LAYERS = {
 
 SESSION_COOKIE_AGE = 1209600
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {
+        "payment_file": {
+            "level": "INFO",
+            "class": "logging.FileHandler",
+            "filename": BASE_DIR / "logs/payments.log",
+        },
+    },
+    "loggers": {
+        "payment": {
+            "handlers": ["payment_file"],
+            "level": "INFO",
+            "propagate": True,
+        },
+    },
+}

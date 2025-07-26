@@ -1,42 +1,40 @@
-from rest_framework import status, viewsets, permissions, generics
-from rest_framework.decorators import action, api_view, permission_classes
+from rest_framework import status, viewsets, permissions
+from rest_framework.decorators import action
+from .permissions import IsPremiumUser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework.pagination import PageNumberPagination
-from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
-from django.db.models import Q, Count, Exists, OuterRef
+from django.db.models import Q
 from django.utils import timezone
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework.filters import SearchFilter, OrderingFilter
-from django.core.cache import cache
 import logging
 
 from .models import (
-    UserProfile, EmailVerification, Favorite, Message,
-    Like, Match, PremiumSubscription, PremiumTier,
-    ProfileBoost, UserPreferences, Notification, Photo
+    UserProfile, Favorite, Message,
+    Like, Match,
+    UserPreferences, Notification
 )
+
 from .serializers import (
     UserRegistrationSerializer, EmailVerificationSerializer, LoginSerializer,
     UserProfileSerializer, UserProfileUpdateSerializer, BasicUserSerializer,
-    MessageSerializer, SendMessageSerializer, MatchSerializer, LikeSerializer,
-    FavoriteSerializer, FavoriteCreateSerializer, PremiumSubscriptionSerializer,
+    MessageSerializer, SendMessageSerializer, MatchSerializer, FavoriteSerializer, FavoriteCreateSerializer, PremiumSubscriptionSerializer,
     SubscriptionCreateSerializer, PremiumTierSerializer, ProfileBoostSerializer,
-    UserPreferencesSerializer, DiscoverySerializer, ProfileViewersSerializer,
-    NotificationSerializer
+    UserPreferencesSerializer, DiscoverySerializer, NotificationSerializer
 )
 from .services import (
     EmailService, MatchingService, PaymentService, NotificationService,
     ProfileService, SwipeService
 )
 
+from payment.models import PremiumTier
+
+
 logger = logging.getLogger(__name__)
-
-# Custom Pagination
-
 
 class StandardResultsSetPagination(PageNumberPagination):
     page_size = 20
@@ -540,13 +538,12 @@ class MatchViewSet(viewsets.ReadOnlyModelViewSet):
                 'error': 'Failed to load conversations'
             }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
+
 # Messaging Views
-
-
 class MessageViewSet(viewsets.ModelViewSet):
     """Handle messaging between matched users"""
     serializer_class = MessageSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, IsPremiumUser]
     pagination_class = StandardResultsSetPagination
 
     def get_queryset(self):

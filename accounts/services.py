@@ -1,24 +1,414 @@
-# services.py - Business Logic Services for Flirts Dating Platform
-
-from django.contrib.auth.models import User
-from django.db.models import Q, Exists, OuterRef
-from django.utils import timezone
-from django.conf import settings
-from datetime import timedelta, date
-import stripe
-import random
-import math
-from typing import List, Optional, Dict, Any
-from django.core.mail import send_mail
-
 from .models import (
-    UserProfile, Like, Match, Message, PremiumSubscription, PremiumTier,
+    UserProfile, Like, Match, Message,
     ProfileBoost, UserPreferences, SwipeHistory, UserLocation, Notification,
     Interest, UserInterest, Photo
 )
+from typing import List, Optional, Dict, Any
+import math
+import random
+from datetime import timedelta, date
+from django.utils import timezone
+from django.db.models import Q, Exists, OuterRef
+from datetime import timedelta, timezone
+import requests
+import json
+from decimal import Decimal
+from django.conf import settings
+from django.contrib.auth.models import User
+from django.core.mail import send_mail
+from .models import UserProfile
+from payment.models import PremiumSubscription, PremiumTier
 
-# Initialize Stripe
-stripe.api_key = settings.STRIPE_SECRET_KEY
+
+class PaymentService:
+    # Paystack API base URL
+    PAYSTACK_BASE_URL = "https://api.paystack.co"
+
+    @staticmethod
+    def get_paystack_headers():
+        """Get Paystack API headers"""
+        return {
+            'Authorization': f'Bearer {settings.PAYSTACK_SECRET_KEY}',
+            'Content-Type': 'application/json'
+        }
+
+    @staticmethod
+    def create_paystack_customer(user: User) -> str:
+        """Create Paystack customer for user"""
+        try:
+            url = f"{PaymentService.PAYSTACK_BASE_URL}/customer"
+
+            data = {
+                'email': user.email,
+                'first_name': user.first_name or user.username,
+                'last_name': user.last_name or '',
+                'phone': getattr(user.profile, 'phone_number', ''),
+                'metadata': {
+                    'user_id': user.id,
+                    'username': user.username
+                }
+            }
+
+            response = requests.post(
+                url,
+                headers=PaymentService.get_paystack_headers(),
+                json=data
+            )
+
+            if response.status_code == 200 or response.status_code == 201:
+                result = response.json()
+                customer_code = result['data']['customer_code']
+
+                # Store customer code in user profile
+                user.profile.paystack_customer_code = customer_code
+                user.profile.save()
+
+                return customer_code
+            else:
+                raise Exception(
+                    f"Paystack customer creation failed: {response.text}")
+
+        except Exception as e:
+            raise Exception(f"Failed to create Paystack customer: {str(e)}")
+
+    @staticmethod
+    def initialize_payment(user: User, amount: Decimal, tier_name: str, billing_cycle: str) -> dict:
+        """Initialize payment with Paystack"""
+        try:
+            url = f"{PaymentService.PAYSTACK_BASE_URL}/transaction/initialize"
+
+            # Convert amount to kobo (Paystack uses kobo for GHS)
+            amount_in_kobo = int(amount * 100)
+
+            # Get or create customer
+            if not hasattr(user.profile, 'paystack_customer_code') or not user.profile.paystack_customer_code:
+                customer_code = PaymentService.create_paystack_customer(user)
+            else:
+                customer_code = user.profile.paystack_customer_code
+
+            data = {
+                'email': user.email,
+                'amount': amount_in_kobo,
+                'currency': 'GHS',
+                'customer': customer_code,
+                'reference': f"flirts_{user.id}_{tier_name}_{billing_cycle}_{timezone.now().timestamp()}",
+                'callback_url': f"{settings.FRONTEND_URL}/payment/callback",
+                'metadata': {
+                    'user_id': user.id,
+                    'tier_name': tier_name,
+                    'billing_cycle': billing_cycle,
+                    'custom_fields': [
+                        {
+                            'display_name': 'Subscription Type',
+                            'variable_name': 'subscription_type',
+                            'value': f'{tier_name} - {billing_cycle.title()}'
+                        }
+                    ]
+                },
+                # Support both cards and mobile money for Ghana
+                'channels': ['card', 'mobile_money']
+            }
+
+            response = requests.post(
+                url,
+                headers=PaymentService.get_paystack_headers(),
+                json=data
+            )
+
+            if response.status_code == 200:
+                result = response.json()
+                return {
+                    'status': 'success',
+                    'authorization_url': result['data']['authorization_url'],
+                    'access_code': result['data']['access_code'],
+                    'reference': result['data']['reference']
+                }
+            else:
+                raise Exception(
+                    f"Payment initialization failed: {response.text}")
+
+        except Exception as e:
+            raise Exception(f"Failed to initialize payment: {str(e)}")
+
+    @staticmethod
+    def verify_payment(reference: str) -> dict:
+        """Verify payment with Paystack"""
+        try:
+            url = f"{PaymentService.PAYSTACK_BASE_URL}/transaction/verify/{reference}"
+
+            response = requests.get(
+                url,
+                headers=PaymentService.get_paystack_headers()
+            )
+
+            if response.status_code == 200:
+                result = response.json()
+                return result['data']
+            else:
+                raise Exception(
+                    f"Payment verification failed: {response.text}")
+
+        except Exception as e:
+            raise Exception(f"Failed to verify payment: {str(e)}")
+
+    @staticmethod
+    def create_subscription_plan(tier: 'PremiumTier', billing_cycle: str) -> str:
+        """Create subscription plan on Paystack"""
+        try:
+            url = f"{PaymentService.PAYSTACK_BASE_URL}/plan"
+
+            # Calculate amount and interval
+            if billing_cycle == 'monthly':
+                amount = int(tier.monthly_price * 100)
+                interval = 'monthly'
+            else:
+                amount = int(tier.annual_price * 100)
+                interval = 'annually'
+
+            data = {
+                'name': f'{tier.name} - {billing_cycle.title()}',
+                'amount': amount,
+                'interval': interval,
+                'currency': 'GHS',
+                'description': f'{tier.description} - {billing_cycle} billing',
+                'send_invoices': True,
+                'send_sms': True
+            }
+
+            response = requests.post(
+                url,
+                headers=PaymentService.get_paystack_headers(),
+                json=data
+            )
+
+            if response.status_code == 200 or response.status_code == 201:
+                result = response.json()
+                return result['data']['plan_code']
+            else:
+                raise Exception(f"Plan creation failed: {response.text}")
+
+        except Exception as e:
+            raise Exception(f"Failed to create subscription plan: {str(e)}")
+
+    @staticmethod
+    def create_subscription(user: User, tier_id: int, billing_cycle: str, authorization_code: str) -> 'PremiumSubscription':
+        """Create premium subscription for user using Paystack"""
+        try:
+            tier = PremiumTier.objects.get(id=tier_id)
+
+            # Get or create customer
+            if not hasattr(user.profile, 'paystack_customer_code') or not user.profile.paystack_customer_code:
+                customer_code = PaymentService.create_paystack_customer(user)
+            else:
+                customer_code = user.profile.paystack_customer_code
+
+            # Create or get subscription plan
+            plan_code = PaymentService.create_subscription_plan(
+                tier, billing_cycle)
+
+            # Create subscription on Paystack
+            url = f"{PaymentService.PAYSTACK_BASE_URL}/subscription"
+
+            data = {
+                'customer': customer_code,
+                'plan': plan_code,
+                'authorization': authorization_code,
+                'start_date': timezone.now().isoformat()
+            }
+
+            response = requests.post(
+                url,
+                headers=PaymentService.get_paystack_headers(),
+                json=data
+            )
+
+            if response.status_code == 200 or response.status_code == 201:
+                result = response.json()
+                paystack_subscription = result['data']
+
+                # Calculate end date
+                if billing_cycle == 'monthly':
+                    end_date = timezone.now() + timedelta(days=30)
+                else:
+                    end_date = timezone.now() + timedelta(days=365)
+
+                # Create or update subscription in database
+                subscription, created = PremiumSubscription.objects.update_or_create(
+                    user=user,
+                    defaults={
+                        'tier': tier,
+                        'billing_cycle': billing_cycle,
+                        'status': 'active',
+                        'end_date': end_date,
+                        'paystack_subscription_code': paystack_subscription['subscription_code'],
+                        'paystack_customer_code': customer_code
+                    }
+                )
+
+                # Update user premium features
+                PaymentService.activate_premium_features(user)
+
+                return subscription
+            else:
+                raise Exception(
+                    f"Subscription creation failed: {response.text}")
+
+        except Exception as e:
+            raise Exception(f"Failed to create subscription: {str(e)}")
+
+    @staticmethod
+    def cancel_subscription(user: User) -> bool:
+        """Cancel user's premium subscription"""
+        try:
+            subscription = user.premium_subscription
+
+            if hasattr(subscription, 'paystack_subscription_code') and subscription.paystack_subscription_code:
+                url = f"{PaymentService.PAYSTACK_BASE_URL}/subscription/disable"
+
+                data = {
+                    'code': subscription.paystack_subscription_code,
+                    'token': subscription.paystack_subscription_code  # Email token for validation
+                }
+
+                response = requests.post(
+                    url,
+                    headers=PaymentService.get_paystack_headers(),
+                    json=data
+                )
+
+                if response.status_code == 200:
+                    subscription.auto_renew = False
+                    subscription.status = 'cancelled'
+                    subscription.save()
+                    return True
+                else:
+                    print(f"Paystack cancellation failed: {response.text}")
+
+            # Fallback: just update local status
+            subscription.auto_renew = False
+            subscription.status = 'cancelled'
+            subscription.save()
+            return True
+
+        except Exception as e:
+            print(f"Failed to cancel subscription: {e}")
+            return False
+
+    @staticmethod
+    def handle_webhook(payload: dict) -> bool:
+        """Handle Paystack webhook events"""
+        try:
+            event = payload.get('event')
+            data = payload.get('data', {})
+
+            if event == 'charge.success':
+                # Handle successful payment
+                reference = data.get('reference')
+                customer_email = data.get('customer', {}).get('email')
+
+                if reference and customer_email:
+                    try:
+                        user = User.objects.get(email=customer_email)
+                        # Process successful payment
+                        PaymentService._process_successful_payment(user, data)
+                    except User.DoesNotExist:
+                        print(f"User not found for email: {customer_email}")
+
+            elif event == 'subscription.create':
+                # Handle subscription creation
+                customer_code = data.get('customer', {}).get('customer_code')
+                if customer_code:
+                    try:
+                        profile = UserProfile.objects.get(
+                            paystack_customer_code=customer_code)
+                        # Update subscription status
+                        if hasattr(profile.user, 'premium_subscription'):
+                            subscription = profile.user.premium_subscription
+                            subscription.status = 'active'
+                            subscription.save()
+                    except UserProfile.DoesNotExist:
+                        print(
+                            f"Profile not found for customer code: {customer_code}")
+
+            elif event in ['subscription.disable', 'subscription.not_renew']:
+                # Handle subscription cancellation
+                customer_code = data.get('customer', {}).get('customer_code')
+                if customer_code:
+                    try:
+                        profile = UserProfile.objects.get(
+                            paystack_customer_code=customer_code)
+                        if hasattr(profile.user, 'premium_subscription'):
+                            subscription = profile.user.premium_subscription
+                            subscription.status = 'cancelled'
+                            subscription.auto_renew = False
+                            subscription.save()
+                    except UserProfile.DoesNotExist:
+                        print(
+                            f"Profile not found for customer code: {customer_code}")
+
+            return True
+
+        except Exception as e:
+            print(f"Webhook processing failed: {e}")
+            return False
+
+    @staticmethod
+    def _process_successful_payment(user: User, payment_data: dict):
+        """Process successful payment"""
+        try:
+            # Extract metadata
+            metadata = payment_data.get('metadata', {})
+            tier_name = metadata.get('tier_name')
+            billing_cycle = metadata.get('billing_cycle')
+
+            if tier_name and billing_cycle:
+                # Find the tier
+                tier = PremiumTier.objects.filter(
+                    name__icontains=tier_name).first()
+                if tier:
+                    # Create/update subscription
+                    if billing_cycle == 'monthly':
+                        end_date = timezone.now() + timedelta(days=30)
+                    else:
+                        end_date = timezone.now() + timedelta(days=365)
+
+                    subscription, created = PremiumSubscription.objects.update_or_create(
+                        user=user,
+                        defaults={
+                            'tier': tier,
+                            'billing_cycle': billing_cycle,
+                            'status': 'active',
+                            'end_date': end_date,
+                        }
+                    )
+
+                    # Activate premium features
+                    PaymentService.activate_premium_features(user)
+
+        except Exception as e:
+            print(f"Payment processing failed: {e}")
+
+    @staticmethod
+    def activate_premium_features(user: User):
+        """Activate premium features for user"""
+        profile = user.profile
+
+        # Mark user as premium
+        profile.is_premium = True
+
+        # Reset daily limits with premium benefits
+        profile.super_likes_remaining = 5  # Premium users get more super likes
+        profile.boosts_remaining = 3  # Premium users get more boosts
+        profile.save()
+
+    @staticmethod
+    def get_mobile_money_providers() -> list:
+        """Get supported mobile money providers in Ghana"""
+        return [
+            {'code': 'mtn', 'name': 'MTN Mobile Money'},
+            {'code': 'vodafone', 'name': 'Vodafone Cash'},
+            {'code': 'airteltigo', 'name': 'AirtelTigo Money'}
+        ]
 
 
 class EmailService:
@@ -282,113 +672,6 @@ class MatchingService:
         return int(score / total_factors) if total_factors > 0 else 75
 
 
-class PaymentService:
-    @staticmethod
-    def create_stripe_customer(user: User) -> str:
-        """Create Stripe customer for user"""
-        try:
-            customer = stripe.Customer.create(
-                email=user.email,
-                name=user.username,
-                metadata={'user_id': user.id}
-            )
-
-            # Store customer ID in user profile
-            user.profile.stripe_customer_id = customer.id
-            user.profile.save()
-
-            return customer.id
-        except Exception as e:
-            raise Exception(f"Failed to create Stripe customer: {str(e)}")
-
-    @staticmethod
-    def create_subscription(user: User, tier_id: int, payment_method_id: str, billing_cycle: str) -> PremiumSubscription:
-        """Create premium subscription for user"""
-        try:
-            tier = PremiumTier.objects.get(id=tier_id)
-
-            # Get or create Stripe customer
-            if not hasattr(user.profile, 'stripe_customer_id') or not user.profile.stripe_customer_id:
-                customer_id = PaymentService.create_stripe_customer(user)
-            else:
-                customer_id = user.profile.stripe_customer_id
-
-            # Calculate price
-            price = tier.monthly_price if billing_cycle == 'monthly' else tier.annual_price
-
-            # Create Stripe subscription
-            stripe_subscription = stripe.Subscription.create(
-                customer=customer_id,
-                items=[{
-                    'price_data': {
-                        'currency': 'usd',
-                        'product_data': {'name': f'{tier.name} - {billing_cycle.title()}'},
-                        'unit_amount': int(price * 100),  # Convert to cents
-                        'recurring': {'interval': billing_cycle}
-                    }
-                }],
-                default_payment_method=payment_method_id,
-                expand=['latest_invoice.payment_intent']
-            )
-
-            # Calculate end date
-            if billing_cycle == 'monthly':
-                end_date = timezone.now() + timedelta(days=30)
-            else:
-                end_date = timezone.now() + timedelta(days=365)
-
-            # Create or update subscription
-            subscription, created = PremiumSubscription.objects.update_or_create(
-                user=user,
-                defaults={
-                    'tier': tier,
-                    'billing_cycle': billing_cycle,
-                    'status': 'active',
-                    'end_date': end_date,
-                    'stripe_subscription_id': stripe_subscription.id
-                }
-            )
-
-            # Update user premium features
-            PaymentService.activate_premium_features(user)
-
-            return subscription
-
-        except Exception as e:
-            raise Exception(f"Failed to create subscription: {str(e)}")
-
-    @staticmethod
-    def activate_premium_features(user: User):
-        """Activate premium features for user"""
-        profile = user.profile
-
-        # Reset daily limits with premium benefits
-        profile.super_likes_remaining = 5  # Premium users get more super likes
-        profile.boosts_remaining = 1  # Premium users get boosts
-        profile.save()
-
-    @staticmethod
-    def cancel_subscription(user: User) -> bool:
-        """Cancel user's premium subscription"""
-        try:
-            subscription = user.premium_subscription
-
-            if subscription.stripe_subscription_id:
-                # Cancel at period end in Stripe
-                stripe.Subscription.modify(
-                    subscription.stripe_subscription_id,
-                    cancel_at_period_end=True
-                )
-
-            subscription.auto_renew = False
-            subscription.save()
-
-            return True
-        except Exception as e:
-            print(f"Failed to cancel subscription: {e}")
-            return False
-
-
 class NotificationService:
     @staticmethod
     def create_notification(user: User, type: str, title: str, message: str, data: Dict = None) -> Notification:
@@ -483,18 +766,6 @@ class ProfileService:
 
     @staticmethod
     def update_location(user: User, latitude: float, longitude: float, city: str = "", country: str = ""):
-        """Update user's location"""
-        location, created = UserLocation.objects.update_or_create(
-            user=user,
-            defaults={
-                'latitude': latitude,
-                'longitude': longitude,
-                'city': city,
-                'country': country,
-                'last_updated': timezone.now()
-            }
-        )
-        return location
         """Update user's location"""
         from .models import UserLocation
 
