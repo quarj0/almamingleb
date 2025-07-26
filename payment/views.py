@@ -27,7 +27,7 @@ def initiate_payment(request):
 
         payload = {
             "email": email,
-            "amount": int(amount * 100),  # Paystack expects amount in kobo
+            "amount": int(amount * 100),  
             "reference": reference
         }
 

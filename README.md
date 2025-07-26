@@ -1,6 +1,6 @@
 # Flirts - University Dating Website
 
-Flirts is a university dating website designed to connect students within the same or outside university community. It facilitates social interactions, dating, and networking among university students.
+Flirts is a university dating-like website designed to connect students within the same or outside university community. It facilitates social interactions, collaboration, and networking among university students.
 
 ![Flirts Logo](link_to_logo_image)
 
@@ -48,7 +48,7 @@ Flirts is a university dating website designed to connect students within the sa
 
 - **Database**:
 
-  - MySQL: Database management system.
+  - Postgresql: Database management system.
 
 - **Security**:
   - Encryption: End-to-end encryption for messaging.
@@ -60,7 +60,7 @@ Flirts is a university dating website designed to connect students within the sa
 
 - Python 3.x
 - Django
-- M+ySQL
+- Postgresql
 - Node.js and npm (if using React or frontend framework)
 
 ### Installation
@@ -128,7 +128,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ### API Documentation
 
-# Flirts - University Dating Website API Endpoints
+## Flirts - University dating Website API Endpoints
 
 This document outlines the API endpoints available in the Flirts project.
 
@@ -237,4 +237,3 @@ This document outlines the API endpoints available in the Flirts project.
 - **Description:** Search user profiles based on age, university name, program, and username.
 - **Function:** `search`
 - **Usage:** Send a POST request with search criteria to retrieve matching profiles.
-
