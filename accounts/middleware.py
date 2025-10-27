@@ -8,8 +8,11 @@ class SubscriptionMiddleware:
 
     def __call__(self, request):
         if request.user.is_authenticated:
-            subscription = Subscription.objects.filter(
-                user=request.user, status='completed').order_by('-end_date').first()
+            subscription = (
+                Subscription.objects.filter(user=request.user, status="completed")
+                .order_by("-end_date")
+                .first()
+            )
             if subscription and subscription.end_date >= timezone.now():
                 request.user.is_subscribed = True
             else:

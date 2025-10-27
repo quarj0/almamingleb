@@ -1,7 +1,16 @@
 from .models import (
-    UserProfile, Like, Match, Message,
-    ProfileBoost, UserPreferences, SwipeHistory, UserLocation, Notification,
-    Interest, UserInterest, Photo
+    UserProfile,
+    Like,
+    Match,
+    Message,
+    ProfileBoost,
+    UserPreferences,
+    SwipeHistory,
+    UserLocation,
+    Notification,
+    Interest,
+    UserInterest,
+    Photo,
 )
 from typing import List, Optional, Dict, Any
 import math
@@ -26,7 +35,7 @@ class EmailService:
         """Send email verification OTP"""
         try:
             # Generate OTP code
-            otp = ''.join(random.choices(string.digits, k=6))
+            otp = "".join(random.choices(string.digits, k=6))
 
             # Save OTP
             user.profile.email_verification_code = otp
@@ -35,11 +44,11 @@ class EmailService:
 
             # Send email
             send_mail(
-                'Verify Your Email - Flirts',
-                f'Your verification code is: {otp}\nThis code will expire in 10 minutes.',
+                "Verify Your Email - Flirts",
+                f"Your verification code is: {otp}\nThis code will expire in 10 minutes.",
                 settings.DEFAULT_FROM_EMAIL,
                 [user.email],
-                fail_silently=False
+                fail_silently=False,
             )
             return True
         except Exception as e:
@@ -51,13 +60,13 @@ class EmailService:
         """Send password reset email"""
         try:
             send_mail(
-                'Reset Your Password - Flirts',
-                f'Click the following link to reset your password: {reset_url}\n'
-                'This link will expire in 1 hour.\n\n'
-                'If you did not request this password reset, please ignore this email.',
+                "Reset Your Password - Flirts",
+                f"Click the following link to reset your password: {reset_url}\n"
+                "This link will expire in 1 hour.\n\n"
+                "If you did not request this password reset, please ignore this email.",
                 settings.DEFAULT_FROM_EMAIL,
                 [user.email],
-                fail_silently=False
+                fail_silently=False,
             )
             return True
         except Exception as e:
@@ -73,8 +82,8 @@ class PaymentService:
     def get_paystack_headers():
         """Get Paystack API headers"""
         return {
-            'Authorization': f'Bearer {settings.PAYSTACK_SECRET_KEY}',
-            'Content-Type': 'application/json'
+            "Authorization": f"Bearer {settings.PAYSTACK_SECRET_KEY}",
+            "Content-Type": "application/json",
         }
 
     @staticmethod
@@ -84,25 +93,20 @@ class PaymentService:
             url = f"{PaymentService.PAYSTACK_BASE_URL}/customer"
 
             data = {
-                'email': user.email,
-                'first_name': user.first_name or user.username,
-                'last_name': user.last_name or '',
-                'phone': getattr(user.profile, 'phone_number', ''),
-                'metadata': {
-                    'user_id': user.id,
-                    'username': user.username
-                }
+                "email": user.email,
+                "first_name": user.first_name or user.username,
+                "last_name": user.last_name or "",
+                "phone": getattr(user.profile, "phone_number", ""),
+                "metadata": {"user_id": user.id, "username": user.username},
             }
 
             response = requests.post(
-                url,
-                headers=PaymentService.get_paystack_headers(),
-                json=data
+                url, headers=PaymentService.get_paystack_headers(), json=data
             )
 
             if response.status_code == 200 or response.status_code == 201:
                 result = response.json()
-                customer_code = result['data']['customer_code']
+                customer_code = result["data"]["customer_code"]
 
                 # Store customer code in user profile
                 user.profile.paystack_customer_code = customer_code
@@ -110,14 +114,15 @@ class PaymentService:
 
                 return customer_code
             else:
-                raise Exception(
-                    f"Paystack customer creation failed: {response.text}")
+                raise Exception(f"Paystack customer creation failed: {response.text}")
 
         except Exception as e:
             raise Exception(f"Failed to create Paystack customer: {str(e)}")
 
     @staticmethod
-    def initialize_payment(user: User, amount: Decimal, tier_name: str, billing_cycle: str) -> dict:
+    def initialize_payment(
+        user: User, amount: Decimal, tier_name: str, billing_cycle: str
+    ) -> dict:
         """Initialize payment with Paystack"""
         try:
             url = f"{PaymentService.PAYSTACK_BASE_URL}/transaction/initialize"
@@ -126,51 +131,51 @@ class PaymentService:
             amount_in_kobo = int(amount * 100)
 
             # Get or create customer
-            if not hasattr(user.profile, 'paystack_customer_code') or not user.profile.paystack_customer_code:
+            if (
+                not hasattr(user.profile, "paystack_customer_code")
+                or not user.profile.paystack_customer_code
+            ):
                 customer_code = PaymentService.create_paystack_customer(user)
             else:
                 customer_code = user.profile.paystack_customer_code
 
             data = {
-                'email': user.email,
-                'amount': amount_in_kobo,
-                'currency': 'GHS',
-                'customer': customer_code,
-                'reference': f"flirts_{user.id}_{tier_name}_{billing_cycle}_{timezone.now().timestamp()}",
-                'callback_url': f"{settings.FRONTEND_URL}/payment/callback",
-                'metadata': {
-                    'user_id': user.id,
-                    'tier_name': tier_name,
-                    'billing_cycle': billing_cycle,
-                    'custom_fields': [
+                "email": user.email,
+                "amount": amount_in_kobo,
+                "currency": "GHS",
+                "customer": customer_code,
+                "reference": f"flirts_{user.id}_{tier_name}_{billing_cycle}_{timezone.now().timestamp()}",
+                "callback_url": f"{settings.FRONTEND_URL}/payment/callback",
+                "metadata": {
+                    "user_id": user.id,
+                    "tier_name": tier_name,
+                    "billing_cycle": billing_cycle,
+                    "custom_fields": [
                         {
-                            'display_name': 'Subscription Type',
-                            'variable_name': 'subscription_type',
-                            'value': f'{tier_name} - {billing_cycle.title()}'
+                            "display_name": "Subscription Type",
+                            "variable_name": "subscription_type",
+                            "value": f"{tier_name} - {billing_cycle.title()}",
                         }
-                    ]
+                    ],
                 },
                 # Support both cards and mobile money for Ghana
-                'channels': ['card', 'mobile_money']
+                "channels": ["card", "mobile_money"],
             }
 
             response = requests.post(
-                url,
-                headers=PaymentService.get_paystack_headers(),
-                json=data
+                url, headers=PaymentService.get_paystack_headers(), json=data
             )
 
             if response.status_code == 200:
                 result = response.json()
                 return {
-                    'status': 'success',
-                    'authorization_url': result['data']['authorization_url'],
-                    'access_code': result['data']['access_code'],
-                    'reference': result['data']['reference']
+                    "status": "success",
+                    "authorization_url": result["data"]["authorization_url"],
+                    "access_code": result["data"]["access_code"],
+                    "reference": result["data"]["reference"],
                 }
             else:
-                raise Exception(
-                    f"Payment initialization failed: {response.text}")
+                raise Exception(f"Payment initialization failed: {response.text}")
 
         except Exception as e:
             raise Exception(f"Failed to initialize payment: {str(e)}")
@@ -181,54 +186,48 @@ class PaymentService:
         try:
             url = f"{PaymentService.PAYSTACK_BASE_URL}/transaction/verify/{reference}"
 
-            response = requests.get(
-                url,
-                headers=PaymentService.get_paystack_headers()
-            )
+            response = requests.get(url, headers=PaymentService.get_paystack_headers())
 
             if response.status_code == 200:
                 result = response.json()
-                return result['data']
+                return result["data"]
             else:
-                raise Exception(
-                    f"Payment verification failed: {response.text}")
+                raise Exception(f"Payment verification failed: {response.text}")
 
         except Exception as e:
             raise Exception(f"Failed to verify payment: {str(e)}")
 
     @staticmethod
-    def create_subscription_plan(tier: 'PremiumTier', billing_cycle: str) -> str:
+    def create_subscription_plan(tier: "PremiumTier", billing_cycle: str) -> str:
         """Create subscription plan on Paystack"""
         try:
             url = f"{PaymentService.PAYSTACK_BASE_URL}/plan"
 
             # Calculate amount and interval
-            if billing_cycle == 'monthly':
+            if billing_cycle == "monthly":
                 amount = int(tier.monthly_price * 100)
-                interval = 'monthly'
+                interval = "monthly"
             else:
                 amount = int(tier.annual_price * 100)
-                interval = 'annually'
+                interval = "annually"
 
             data = {
-                'name': f'{tier.name} - {billing_cycle.title()}',
-                'amount': amount,
-                'interval': interval,
-                'currency': 'GHS',
-                'description': f'{tier.description} - {billing_cycle} billing',
-                'send_invoices': True,
-                'send_sms': True
+                "name": f"{tier.name} - {billing_cycle.title()}",
+                "amount": amount,
+                "interval": interval,
+                "currency": "GHS",
+                "description": f"{tier.description} - {billing_cycle} billing",
+                "send_invoices": True,
+                "send_sms": True,
             }
 
             response = requests.post(
-                url,
-                headers=PaymentService.get_paystack_headers(),
-                json=data
+                url, headers=PaymentService.get_paystack_headers(), json=data
             )
 
             if response.status_code == 200 or response.status_code == 201:
                 result = response.json()
-                return result['data']['plan_code']
+                return result["data"]["plan_code"]
             else:
                 raise Exception(f"Plan creation failed: {response.text}")
 
@@ -236,43 +235,45 @@ class PaymentService:
             raise Exception(f"Failed to create subscription plan: {str(e)}")
 
     @staticmethod
-    def create_subscription(user: User, tier_id: int, billing_cycle: str, authorization_code: str) -> 'PremiumSubscription':
+    def create_subscription(
+        user: User, tier_id: int, billing_cycle: str, authorization_code: str
+    ) -> "PremiumSubscription":
         """Create premium subscription for user using Paystack"""
         try:
             tier = PremiumTier.objects.get(id=tier_id)
 
             # Get or create customer
-            if not hasattr(user.profile, 'paystack_customer_code') or not user.profile.paystack_customer_code:
+            if (
+                not hasattr(user.profile, "paystack_customer_code")
+                or not user.profile.paystack_customer_code
+            ):
                 customer_code = PaymentService.create_paystack_customer(user)
             else:
                 customer_code = user.profile.paystack_customer_code
 
             # Create or get subscription plan
-            plan_code = PaymentService.create_subscription_plan(
-                tier, billing_cycle)
+            plan_code = PaymentService.create_subscription_plan(tier, billing_cycle)
 
             # Create subscription on Paystack
             url = f"{PaymentService.PAYSTACK_BASE_URL}/subscription"
 
             data = {
-                'customer': customer_code,
-                'plan': plan_code,
-                'authorization': authorization_code,
-                'start_date': timezone.now().isoformat()
+                "customer": customer_code,
+                "plan": plan_code,
+                "authorization": authorization_code,
+                "start_date": timezone.now().isoformat(),
             }
 
             response = requests.post(
-                url,
-                headers=PaymentService.get_paystack_headers(),
-                json=data
+                url, headers=PaymentService.get_paystack_headers(), json=data
             )
 
             if response.status_code == 200 or response.status_code == 201:
                 result = response.json()
-                paystack_subscription = result['data']
+                paystack_subscription = result["data"]
 
                 # Calculate end date
-                if billing_cycle == 'monthly':
+                if billing_cycle == "monthly":
                     end_date = timezone.now() + timedelta(days=30)
                 else:
                     end_date = timezone.now() + timedelta(days=365)
@@ -281,13 +282,15 @@ class PaymentService:
                 subscription, created = PremiumSubscription.objects.update_or_create(
                     user=user,
                     defaults={
-                        'tier': tier,
-                        'billing_cycle': billing_cycle,
-                        'status': 'active',
-                        'end_date': end_date,
-                        'paystack_subscription_code': paystack_subscription['subscription_code'],
-                        'paystack_customer_code': customer_code
-                    }
+                        "tier": tier,
+                        "billing_cycle": billing_cycle,
+                        "status": "active",
+                        "end_date": end_date,
+                        "paystack_subscription_code": paystack_subscription[
+                            "subscription_code"
+                        ],
+                        "paystack_customer_code": customer_code,
+                    },
                 )
 
                 # Update user premium features
@@ -295,8 +298,7 @@ class PaymentService:
 
                 return subscription
             else:
-                raise Exception(
-                    f"Subscription creation failed: {response.text}")
+                raise Exception(f"Subscription creation failed: {response.text}")
 
         except Exception as e:
             raise Exception(f"Failed to create subscription: {str(e)}")
@@ -307,23 +309,24 @@ class PaymentService:
         try:
             subscription = user.premium_subscription
 
-            if hasattr(subscription, 'paystack_subscription_code') and subscription.paystack_subscription_code:
+            if (
+                hasattr(subscription, "paystack_subscription_code")
+                and subscription.paystack_subscription_code
+            ):
                 url = f"{PaymentService.PAYSTACK_BASE_URL}/subscription/disable"
 
                 data = {
-                    'code': subscription.paystack_subscription_code,
-                    'token': subscription.paystack_subscription_code  # Email token for validation
+                    "code": subscription.paystack_subscription_code,
+                    "token": subscription.paystack_subscription_code,  # Email token for validation
                 }
 
                 response = requests.post(
-                    url,
-                    headers=PaymentService.get_paystack_headers(),
-                    json=data
+                    url, headers=PaymentService.get_paystack_headers(), json=data
                 )
 
                 if response.status_code == 200:
                     subscription.auto_renew = False
-                    subscription.status = 'cancelled'
+                    subscription.status = "cancelled"
                     subscription.save()
                     return True
                 else:
@@ -331,7 +334,7 @@ class PaymentService:
 
             # Fallback: just update local status
             subscription.auto_renew = False
-            subscription.status = 'cancelled'
+            subscription.status = "cancelled"
             subscription.save()
             return True
 
@@ -343,13 +346,13 @@ class PaymentService:
     def handle_webhook(payload: dict) -> bool:
         """Handle Paystack webhook events"""
         try:
-            event = payload.get('event')
-            data = payload.get('data', {})
+            event = payload.get("event")
+            data = payload.get("data", {})
 
-            if event == 'charge.success':
+            if event == "charge.success":
                 # Handle successful payment
-                reference = data.get('reference')
-                customer_email = data.get('customer', {}).get('email')
+                reference = data.get("reference")
+                customer_email = data.get("customer", {}).get("email")
 
                 if reference and customer_email:
                     try:
@@ -359,37 +362,37 @@ class PaymentService:
                     except User.DoesNotExist:
                         print(f"User not found for email: {customer_email}")
 
-            elif event == 'subscription.create':
+            elif event == "subscription.create":
                 # Handle subscription creation
-                customer_code = data.get('customer', {}).get('customer_code')
+                customer_code = data.get("customer", {}).get("customer_code")
                 if customer_code:
                     try:
                         profile = UserProfile.objects.get(
-                            paystack_customer_code=customer_code)
+                            paystack_customer_code=customer_code
+                        )
                         # Update subscription status
-                        if hasattr(profile.user, 'premium_subscription'):
+                        if hasattr(profile.user, "premium_subscription"):
                             subscription = profile.user.premium_subscription
-                            subscription.status = 'active'
+                            subscription.status = "active"
                             subscription.save()
                     except UserProfile.DoesNotExist:
-                        print(
-                            f"Profile not found for customer code: {customer_code}")
+                        print(f"Profile not found for customer code: {customer_code}")
 
-            elif event in ['subscription.disable', 'subscription.not_renew']:
+            elif event in ["subscription.disable", "subscription.not_renew"]:
                 # Handle subscription cancellation
-                customer_code = data.get('customer', {}).get('customer_code')
+                customer_code = data.get("customer", {}).get("customer_code")
                 if customer_code:
                     try:
                         profile = UserProfile.objects.get(
-                            paystack_customer_code=customer_code)
-                        if hasattr(profile.user, 'premium_subscription'):
+                            paystack_customer_code=customer_code
+                        )
+                        if hasattr(profile.user, "premium_subscription"):
                             subscription = profile.user.premium_subscription
-                            subscription.status = 'cancelled'
+                            subscription.status = "cancelled"
                             subscription.auto_renew = False
                             subscription.save()
                     except UserProfile.DoesNotExist:
-                        print(
-                            f"Profile not found for customer code: {customer_code}")
+                        print(f"Profile not found for customer code: {customer_code}")
 
             return True
 
@@ -402,29 +405,30 @@ class PaymentService:
         """Process successful payment"""
         try:
             # Extract metadata
-            metadata = payment_data.get('metadata', {})
-            tier_name = metadata.get('tier_name')
-            billing_cycle = metadata.get('billing_cycle')
+            metadata = payment_data.get("metadata", {})
+            tier_name = metadata.get("tier_name")
+            billing_cycle = metadata.get("billing_cycle")
 
             if tier_name and billing_cycle:
                 # Find the tier
-                tier = PremiumTier.objects.filter(
-                    name__icontains=tier_name).first()
+                tier = PremiumTier.objects.filter(name__icontains=tier_name).first()
                 if tier:
                     # Create/update subscription
-                    if billing_cycle == 'monthly':
+                    if billing_cycle == "monthly":
                         end_date = timezone.now() + timedelta(days=30)
                     else:
                         end_date = timezone.now() + timedelta(days=365)
 
-                    subscription, created = PremiumSubscription.objects.update_or_create(
-                        user=user,
-                        defaults={
-                            'tier': tier,
-                            'billing_cycle': billing_cycle,
-                            'status': 'active',
-                            'end_date': end_date,
-                        }
+                    subscription, created = (
+                        PremiumSubscription.objects.update_or_create(
+                            user=user,
+                            defaults={
+                                "tier": tier,
+                                "billing_cycle": billing_cycle,
+                                "status": "active",
+                                "end_date": end_date,
+                            },
+                        )
                     )
 
                     # Activate premium features
@@ -450,9 +454,9 @@ class PaymentService:
     def get_mobile_money_providers() -> list:
         """Get supported mobile money providers in Ghana"""
         return [
-            {'code': 'mtn', 'name': 'MTN Mobile Money'},
-            {'code': 'vodafone', 'name': 'Vodafone Cash'},
-            {'code': 'airteltigo', 'name': 'AirtelTigo Money'}
+            {"code": "mtn", "name": "MTN Mobile Money"},
+            {"code": "vodafone", "name": "Vodafone Cash"},
+            {"code": "airteltigo", "name": "AirtelTigo Money"},
         ]
 
 
@@ -465,12 +469,11 @@ class EmailService:
         import random
         import string
 
-        otp = ''.join(random.choices(string.digits, k=6))
+        otp = "".join(random.choices(string.digits, k=6))
 
         # Create or update email verification
         verification, created = EmailVerification.objects.get_or_create(
-            user=user,
-            defaults={'otp': otp}
+            user=user, defaults={"otp": otp}
         )
         if not created:
             verification.otp = otp
@@ -479,8 +482,8 @@ class EmailService:
 
         try:
             send_mail(
-                subject='Flirts - Verify Your Email',
-                message=f'''
+                subject="Flirts - Verify Your Email",
+                message=f"""
                 Welcome to Flirts! 🎉
                 
                 Your verification code is: {otp}
@@ -488,10 +491,10 @@ class EmailService:
                 This code will expire in 5 minutes.
                 
                 If you didn't create an account, please ignore this email.
-                ''',
+                """,
                 from_email=settings.EMAIL_HOST_USER,
                 recipient_list=[user.email],
-                fail_silently=False
+                fail_silently=False,
             )
             return True
         except Exception as e:
@@ -506,14 +509,14 @@ class EmailService:
             for user, other_user in [(user1, user2), (user2, user1)]:
                 send_mail(
                     subject="It's a Match! 💕",
-                    message=f'''
+                    message=f"""
                     Congratulations! You and {other_user.username} liked each other.
                     
                     Start your conversation now on Flirts!
-                    ''',
+                    """,
                     from_email=settings.EMAIL_HOST_USER,
                     recipient_list=[user.email],
-                    fail_silently=True
+                    fail_silently=True,
                 )
             return True
         except Exception as e:
@@ -526,33 +529,31 @@ class MatchingService:
     def get_potential_matches(user: User, limit: int = 20) -> List[User]:
         """Get potential matches for user based on preferences and filters"""
         user_profile = user.profile
-        preferences = getattr(user, 'preferences', None)
+        preferences = getattr(user, "preferences", None)
 
         # Base queryset - exclude self and already swiped users
-        queryset = User.objects.select_related('profile').exclude(id=user.id)
+        queryset = User.objects.select_related("profile").exclude(id=user.id)
 
         # Exclude users already swiped on
-        swiped_user_ids = SwipeHistory.objects.filter(
-            user=user).values_list('swiped_user_id', flat=True)
+        swiped_user_ids = SwipeHistory.objects.filter(user=user).values_list(
+            "swiped_user_id", flat=True
+        )
         queryset = queryset.exclude(id__in=swiped_user_ids)
 
         # Apply user preferences if they exist
         if preferences:
             # Gender preference
-            if preferences.interested_in != 'both':
-                queryset = queryset.filter(
-                    profile__gender=preferences.interested_in)
+            if preferences.interested_in != "both":
+                queryset = queryset.filter(profile__gender=preferences.interested_in)
 
             # Age range
             queryset = queryset.filter(
                 profile__age__gte=preferences.min_age,
-                profile__age__lte=preferences.max_age
+                profile__age__lte=preferences.max_age,
             )
 
         # Exclude users who don't want to be shown
-        queryset = queryset.filter(
-            profile__show_me_on_app=True
-        ).exclude(
+        queryset = queryset.filter(profile__show_me_on_app=True).exclude(
             profile__incognito_mode=True
         )
 
@@ -560,30 +561,32 @@ class MatchingService:
         queryset = queryset.annotate(
             has_mutual_interests=Exists(
                 UserInterest.objects.filter(
-                    user=OuterRef('pk'),
-                    interest__in=UserInterest.objects.filter(
-                        user=user).values('interest')
+                    user=OuterRef("pk"),
+                    interest__in=UserInterest.objects.filter(user=user).values(
+                        "interest"
+                    ),
                 )
             )
-        ).order_by('-has_mutual_interests', '?')  # Random order with mutual interests first
+        ).order_by(
+            "-has_mutual_interests", "?"
+        )  # Random order with mutual interests first
 
         return list(queryset[:limit])
 
     @staticmethod
-    def create_like(liker: User, liked_user: User, like_type: str = 'regular') -> tuple[Like, bool]:
+    def create_like(
+        liker: User, liked_user: User, like_type: str = "regular"
+    ) -> tuple[Like, bool]:
         """Create a like and check for match"""
         like, created = Like.objects.get_or_create(
-            liker=liker,
-            liked_user=liked_user,
-            defaults={'like_type': like_type}
+            liker=liker, liked_user=liked_user, defaults={"like_type": like_type}
         )
 
         is_match = False
         if created:
             # Check for mutual like
             mutual_like = Like.objects.filter(
-                liker=liked_user,
-                liked_user=liker
+                liker=liked_user, liked_user=liker
             ).first()
 
             if mutual_like:
@@ -599,8 +602,7 @@ class MatchingService:
                 is_match = True
 
                 # Send notifications
-                NotificationService.create_match_notification(
-                    liker, liked_user)
+                NotificationService.create_match_notification(liker, liked_user)
                 EmailService.send_match_notification(liker, liked_user)
 
         return like, is_match
@@ -613,9 +615,7 @@ class MatchingService:
             user1, user2 = user2, user1
 
         match, created = Match.objects.get_or_create(
-            user1=user1,
-            user2=user2,
-            defaults={'is_active': True}
+            user1=user1, user2=user2, defaults={"is_active": True}
         )
 
         return match
@@ -624,17 +624,17 @@ class MatchingService:
     def are_matched(user1: User, user2: User) -> bool:
         """Check if two users are matched"""
         return Match.objects.filter(
-            Q(user1=user1, user2=user2) | Q(user1=user2, user2=user1),
-            is_active=True
+            Q(user1=user1, user2=user2) | Q(user1=user2, user2=user1), is_active=True
         ).exists()
 
     @staticmethod
     def get_user_matches(user: User) -> List[Match]:
         """Get all active matches for a user"""
-        return Match.objects.filter(
-            Q(user1=user) | Q(user2=user),
-            is_active=True
-        ).select_related('user1__profile', 'user2__profile').order_by('-created_at')
+        return (
+            Match.objects.filter(Q(user1=user) | Q(user2=user), is_active=True)
+            .select_related("user1__profile", "user2__profile")
+            .order_by("-created_at")
+        )
 
     @staticmethod
     def get_user_conversations(user: User) -> List[Dict[str, Any]]:
@@ -646,38 +646,60 @@ class MatchingService:
             other_user = match.user2 if match.user1 == user else match.user1
 
             # Get last message
-            last_message = Message.objects.filter(
-                Q(sender=user, recipient=other_user) | Q(
-                    sender=other_user, recipient=user)
-            ).order_by('-timestamp').first()
+            last_message = (
+                Message.objects.filter(
+                    Q(sender=user, recipient=other_user)
+                    | Q(sender=other_user, recipient=user)
+                )
+                .order_by("-timestamp")
+                .first()
+            )
 
             # Get unread count
             unread_count = Message.objects.filter(
-                sender=other_user,
-                recipient=user,
-                is_read=False
+                sender=other_user, recipient=user, is_read=False
             ).count()
 
-            conversations.append({
-                'match_id': match.id,
-                'other_user': {
-                    'id': other_user.id,
-                    'username': other_user.username,
-                    'profile_picture': other_user.profile.profile_picture.url if other_user.profile.profile_picture else None,
-                    'age': other_user.profile.age,
-                },
-                'last_message': {
-                    'content': last_message.content if last_message else None,
-                    'timestamp': last_message.timestamp if last_message else match.created_at,
-                    'is_from_me': last_message.sender == user if last_message else False,
-                } if last_message else None,
-                'unread_count': unread_count,
-                'match_date': match.created_at,
-            })
+            conversations.append(
+                {
+                    "match_id": match.id,
+                    "other_user": {
+                        "id": other_user.id,
+                        "username": other_user.username,
+                        "profile_picture": (
+                            other_user.profile.profile_picture.url
+                            if other_user.profile.profile_picture
+                            else None
+                        ),
+                        "age": other_user.profile.age,
+                    },
+                    "last_message": (
+                        {
+                            "content": last_message.content if last_message else None,
+                            "timestamp": (
+                                last_message.timestamp
+                                if last_message
+                                else match.created_at
+                            ),
+                            "is_from_me": (
+                                last_message.sender == user if last_message else False
+                            ),
+                        }
+                        if last_message
+                        else None
+                    ),
+                    "unread_count": unread_count,
+                    "match_date": match.created_at,
+                }
+            )
 
         # Sort by last message timestamp
-        conversations.sort(key=lambda x: x['last_message']['timestamp']
-                           if x['last_message'] else x['match_date'], reverse=True)
+        conversations.sort(
+            key=lambda x: (
+                x["last_message"]["timestamp"] if x["last_message"] else x["match_date"]
+            ),
+            reverse=True,
+        )
         return conversations
 
     @staticmethod
@@ -701,16 +723,25 @@ class MatchingService:
         total_factors += 1
 
         # Interest compatibility
-        user1_interests = set(UserInterest.objects.filter(
-            user=user1).values_list('interest_id', flat=True))
-        user2_interests = set(UserInterest.objects.filter(
-            user=user2).values_list('interest_id', flat=True))
+        user1_interests = set(
+            UserInterest.objects.filter(user=user1).values_list(
+                "interest_id", flat=True
+            )
+        )
+        user2_interests = set(
+            UserInterest.objects.filter(user=user2).values_list(
+                "interest_id", flat=True
+            )
+        )
 
         if user1_interests and user2_interests:
             common_interests = len(user1_interests & user2_interests)
             total_interests = len(user1_interests | user2_interests)
-            interest_score = (common_interests / total_interests) * \
-                100 if total_interests > 0 else 50
+            interest_score = (
+                (common_interests / total_interests) * 100
+                if total_interests > 0
+                else 50
+            )
             score += interest_score
             total_factors += 1
 
@@ -719,14 +750,12 @@ class MatchingService:
 
 class NotificationService:
     @staticmethod
-    def create_notification(user: User, type: str, title: str, message: str, data: Dict = None) -> Notification:
+    def create_notification(
+        user: User, type: str, title: str, message: str, data: Dict = None
+    ) -> Notification:
         """Create a notification for user"""
         return Notification.objects.create(
-            user=user,
-            type=type,
-            title=title,
-            message=message,
-            data=data or {}
+            user=user, type=type, title=title, message=message, data=data or {}
         )
 
     @staticmethod
@@ -734,46 +763,55 @@ class NotificationService:
         """Create match notifications for both users"""
         NotificationService.create_notification(
             user=user1,
-            type='match',
+            type="match",
             title="It's a Match! 💕",
             message=f"You and {user2.username} liked each other!",
-            data={'other_user_id': user2.id}
+            data={"other_user_id": user2.id},
         )
 
         NotificationService.create_notification(
             user=user2,
-            type='match',
+            type="match",
             title="It's a Match! 💕",
             message=f"You and {user1.username} liked each other!",
-            data={'other_user_id': user1.id}
+            data={"other_user_id": user1.id},
         )
 
     @staticmethod
     def create_like_notification(liker: User, liked_user: User, like_type: str):
         """Create like notification"""
-        title = "Someone Super Liked You! ⭐" if like_type == 'super' else "Someone Liked You! 💖"
+        title = (
+            "Someone Super Liked You! ⭐"
+            if like_type == "super"
+            else "Someone Liked You! 💖"
+        )
         message = f"{liker.username} {'super ' if like_type == 'super' else ''}liked your profile!"
 
         NotificationService.create_notification(
             user=liked_user,
-            type='super_like' if like_type == 'super' else 'like',
+            type="super_like" if like_type == "super" else "like",
             title=title,
             message=message,
-            data={'liker_id': liker.id}
+            data={"liker_id": liker.id},
         )
 
     @staticmethod
-    def create_message_notification(sender: User, recipient: User, message_content: str):
+    def create_message_notification(
+        sender: User, recipient: User, message_content: str
+    ):
         """Create message notification"""
-        preview = message_content[:50] + \
-            '...' if len(message_content) > 50 else message_content
+        preview = (
+            message_content[:50] + "..."
+            if len(message_content) > 50
+            else message_content
+        )
 
         NotificationService.create_notification(
             user=recipient,
-            type='message',
+            type="message",
             title=f"Message from {sender.username}",
             message=preview,
-            data={'sender_id': sender.id}
+            data={"sender_id": sender.id},
         )
 
 
@@ -787,9 +825,7 @@ class ProfileService:
 
         # Check for active boost
         active_boost = ProfileBoost.objects.filter(
-            user=user,
-            end_time__gt=timezone.now(),
-            is_active=True
+            user=user, end_time__gt=timezone.now(), is_active=True
         ).first()
 
         if active_boost:
@@ -797,31 +833,31 @@ class ProfileService:
 
         # Create boost
         boost = ProfileBoost.objects.create(
-            user=user,
-            end_time=timezone.now() + timedelta(minutes=30)
+            user=user, end_time=timezone.now() + timedelta(minutes=30)
         )
 
         # Decrement boosts for non-premium users
         if not user.profile.is_premium:
-            user.profile.boosts_remaining = max(
-                0, user.profile.boosts_remaining - 1)
+            user.profile.boosts_remaining = max(0, user.profile.boosts_remaining - 1)
             user.profile.save()
 
         return boost
 
     @staticmethod
-    def update_location(user: User, latitude: float, longitude: float, city: str = "", country: str = ""):
+    def update_location(
+        user: User, latitude: float, longitude: float, city: str = "", country: str = ""
+    ):
         """Update user's location"""
         from .models import UserLocation
 
         location, created = UserLocation.objects.get_or_create(
             user=user,
             defaults={
-                'latitude': latitude,
-                'longitude': longitude,
-                'city': city,
-                'country': country
-            }
+                "latitude": latitude,
+                "longitude": longitude,
+                "city": city,
+                "country": country,
+            },
         )
 
         if not created:
@@ -838,7 +874,9 @@ class ProfileService:
             loc1 = user1.location
             loc2 = user2.location
 
-            if not (loc1.latitude and loc1.longitude and loc2.latitude and loc2.longitude):
+            if not (
+                loc1.latitude and loc1.longitude and loc2.latitude and loc2.longitude
+            ):
                 return None
 
             # Haversine formula
@@ -850,11 +888,14 @@ class ProfileService:
             dlat = math.radians(lat2 - lat1)
             dlon = math.radians(lon2 - lon1)
 
-            a = (math.sin(dlat/2)**2 +
-                 math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) *
-                 math.sin(dlon/2)**2)
+            a = (
+                math.sin(dlat / 2) ** 2
+                + math.cos(math.radians(lat1))
+                * math.cos(math.radians(lat2))
+                * math.sin(dlon / 2) ** 2
+            )
 
-            c = 2 * math.atan2(math.sqrt(a), math.sqrt(1-a))
+            c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
             distance = R * c
 
             return round(distance, 1)
@@ -868,9 +909,7 @@ class SwipeService:
     def record_swipe(user: User, swiped_user: User, action: str):
         """Record user's swipe action"""
         SwipeHistory.objects.get_or_create(
-            user=user,
-            swiped_user=swiped_user,
-            defaults={'action': action}
+            user=user, swiped_user=swiped_user, defaults={"action": action}
         )
 
     @staticmethod
@@ -890,7 +929,10 @@ class SwipeService:
 
         # Free users limited to 50 swipes per day
         if profile.daily_swipes_count >= 50:
-            return False, "Daily swipe limit reached. Upgrade to premium for unlimited swipes."
+            return (
+                False,
+                "Daily swipe limit reached. Upgrade to premium for unlimited swipes.",
+            )
 
         remaining = 50 - profile.daily_swipes_count
         return True, f"{remaining} swipes remaining today"

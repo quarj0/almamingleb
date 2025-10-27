@@ -64,7 +64,8 @@ class ChatConsumer(AsyncWebsocketConsumer):
     def save_message(self, message):
         # Save the message to the database
         Message.objects.create(
-            sender=self.sender, recipient=self.recipient, content=message)
+            sender=self.sender, recipient=self.recipient, content=message
+        )
 
     @database_sync_to_async
     def get_recipient(self):
@@ -86,8 +87,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         fernet_key = self.sender.fernet_key.encode()
         fernet = Fernet(fernet_key)
         for message in message_history:
-            decrypted_message = fernet.decrypt(
-                message.content.encode()).decode()
+            decrypted_message = fernet.decrypt(message.content.encode()).decode()
             decrypted_history.append(decrypted_message)
 
         return decrypted_history
