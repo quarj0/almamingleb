@@ -2,8 +2,9 @@ import json
 from cryptography.fernet import Fernet
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
-from .models import Message
+from messaging.models import Message
 from django.contrib.auth.models import User
+from common.utils import CacheManager
 
 
 class ChatConsumer(AsyncWebsocketConsumer):
@@ -66,6 +67,9 @@ class ChatConsumer(AsyncWebsocketConsumer):
         Message.objects.create(
             sender=self.sender, recipient=self.recipient, content=message
         )
+        participants = sorted([self.sender.id, self.recipient.id])
+        conversation_identifier = ":".join(map(str, participants))
+        CacheManager.invalidate_cache("conversation", conversation_identifier)
 
     @database_sync_to_async
     def get_recipient(self):

@@ -1,16 +1,13 @@
-from .models import (
-    UserProfile,
-    Like,
-    Match,
-    Message,
-    ProfileBoost,
-    UserPreferences,
-    SwipeHistory,
-    UserLocation,
-    Notification,
+from matchmaking.models import Like, Match, SwipeHistory, UserPreferences
+from messaging.models import Message
+from notifications.models import Notification
+from profiles.models import (
     Interest,
-    UserInterest,
     Photo,
+    ProfileBoost,
+    UserInterest,
+    UserLocation,
+    UserProfile,
 )
 from typing import List, Optional, Dict, Any
 import math
@@ -25,8 +22,8 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.mail import send_mail
-from .models import UserProfile
 from payment.models import PremiumSubscription, PremiumTier
+from authentication.models import EmailVerification
 
 
 class EmailService:
@@ -34,18 +31,23 @@ class EmailService:
     def send_verification_email(user: User) -> bool:
         """Send email verification OTP"""
         try:
-            # Generate OTP code
             otp = "".join(random.choices(string.digits, k=6))
 
-            # Save OTP
-            user.profile.email_verification_code = otp
-            user.profile.email_verification_sent_at = timezone.now()
-            user.profile.save()
+            expires_at = timezone.now() + timedelta(minutes=5)
+            EmailVerification.objects.update_or_create(
+                user=user,
+                defaults={
+                    "otp": otp,
+                    "is_verified": False,
+                    "created_at": timezone.now(),
+                    "expires_at": expires_at,
+                },
+            )
 
             # Send email
             send_mail(
                 "Verify Your Email - Flirts",
-                f"Your verification code is: {otp}\nThis code will expire in 10 minutes.",
+                f"Your verification code is: {otp}\nThis code will expire in 5 minutes.",
                 settings.DEFAULT_FROM_EMAIL,
                 [user.email],
                 fail_silently=False,
@@ -465,7 +467,7 @@ class EmailService:
     def send_verification_email(user: User) -> bool:
         """Send email verification OTP to user"""
         from django.core.mail import send_mail
-        from .models import EmailVerification
+        from authentication.models import EmailVerification
         import random
         import string
 
@@ -848,7 +850,7 @@ class ProfileService:
         user: User, latitude: float, longitude: float, city: str = "", country: str = ""
     ):
         """Update user's location"""
-        from .models import UserLocation
+        from profiles.models import UserLocation
 
         location, created = UserLocation.objects.get_or_create(
             user=user,

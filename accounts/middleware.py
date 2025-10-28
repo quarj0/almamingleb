@@ -1,5 +1,6 @@
 from django.utils import timezone
-from .models import Subscription, UserProfile
+from payment.models import PremiumSubscription
+from profiles.models import UserProfile
 
 
 class SubscriptionMiddleware:
@@ -9,7 +10,9 @@ class SubscriptionMiddleware:
     def __call__(self, request):
         if request.user.is_authenticated:
             subscription = (
-                Subscription.objects.filter(user=request.user, status="completed")
+                PremiumSubscription.objects.filter(
+                    user=request.user, status="completed"
+                )
                 .order_by("-end_date")
                 .first()
             )

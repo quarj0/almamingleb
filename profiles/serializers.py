@@ -1,0 +1,194 @@
+import random
+from datetime import timedelta
+
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework import serializers
+
+from matchmaking.models import UserPreferences
+from profiles.models import ProfileBoost, UserProfile, UserProfileViewers
+
+User = get_user_model()
+
+
+class BasicUserSerializer(serializers.ModelSerializer):
+    age = serializers.IntegerField(source="profile.age", read_only=True)
+    university_display = serializers.CharField(
+        source="profile.get_university_display", read_only=True
+    )
+    profile_picture = serializers.ImageField(
+        source="profile.profile_picture", read_only=True
+    )
+    is_online = serializers.SerializerMethodField()
+    distance = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "username",
+            "age",
+            "university_display",
+            "profile_picture",
+            "is_online",
+            "distance",
+        ]
+
+    def get_is_online(self, obj):
+        if hasattr(obj.profile, "last_active"):
+            return timezone.now() - obj.profile.last_active < timedelta(minutes=5)
+        return False
+
+    def get_distance(self, obj):
+        if hasattr(obj.profile, "location") and hasattr(obj.profile, "target_location"):
+            if obj.location and obj.target_location:
+                distance = obj.location.distance(obj.target_location) * 100
+                return round(distance, 1)
+        return None
+
+
+class UserProfileSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+    email = serializers.EmailField(source="user.email", read_only=True)
+    university_display = serializers.CharField(
+        source="get_university_display", read_only=True
+    )
+    is_premium = serializers.SerializerMethodField()
+    is_verified = serializers.BooleanField(read_only=True)
+    match_percentage = serializers.SerializerMethodField()
+    mutual_friends = serializers.SerializerMethodField()
+    photos = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UserProfile
+        fields = [
+            "id",
+            "username",
+            "email",
+            "age",
+            "university",
+            "university_display",
+            "gender",
+            "profile_picture",
+            "basic_information",
+            "passions",
+            "about_section",
+            "gallery",
+            "is_premium",
+            "is_verified",
+            "match_percentage",
+            "mutual_friends",
+            "photos",
+            "last_active",
+        ]
+        read_only_fields = ["id", "username", "email", "is_verified", "last_active"]
+
+    def get_is_premium(self, obj):
+        return (
+            hasattr(obj.user, "premium_subscription")
+            and obj.user.premium_subscription.is_active()
+        )
+
+    def get_match_percentage(self, obj):
+        request = self.context.get("request")
+        if request and request.user != obj.user:
+            return random.randint(75, 99)
+        return None
+
+    def get_mutual_friends(self, obj):
+        request = self.context.get("request")
+        if request and request.user != obj.user:
+            return []
+        return None
+
+    def get_photos(self, obj):
+        photos = []
+        if obj.profile_picture:
+            photos.append(obj.profile_picture.url)
+        return photos
+
+
+class UserProfileUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = UserProfile
+        fields = [
+            "age",
+            "profile_picture",
+            "basic_information",
+            "passions",
+            "about_section",
+            "gallery",
+        ]
+
+    def validate_age(self, value):
+        if value < 18 or value > 35:
+            raise serializers.ValidationError("Age must be between 18 and 35.")
+        return value
+
+
+class ProfileViewersSerializer(serializers.ModelSerializer):
+    viewer = BasicUserSerializer(read_only=True)
+
+    class Meta:
+        model = UserProfileViewers
+        fields = ["id", "viewer", "timestamp", "is_incognito"]
+
+
+class ProfileBoostSerializer(serializers.ModelSerializer):
+    time_remaining = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ProfileBoost
+        fields = ["id", "start_time", "end_time", "time_remaining"]
+
+    def get_time_remaining(self, obj):
+        if obj.end_time > timezone.now():
+            remaining = obj.end_time - timezone.now()
+            return int(remaining.total_seconds() / 60)
+        return 0
+
+
+class DiscoverySerializer(serializers.ModelSerializer):
+    user_info = BasicUserSerializer(source="user", read_only=True)
+    photos = serializers.SerializerMethodField()
+    interests = serializers.SerializerMethodField()
+    is_super_like_available = serializers.SerializerMethodField()
+
+    class Meta:
+        model = UserProfile
+        fields = [
+            "id",
+            "user_info",
+            "age",
+            "about_section",
+            "photos",
+            "interests",
+            "is_super_like_available",
+        ]
+
+    def get_photos(self, obj):
+        photos = []
+        if obj.profile_picture:
+            photos.append(obj.profile_picture.url)
+        return photos
+
+    def get_interests(self, obj):
+        if obj.passions:
+            return obj.passions.split(",")
+        return []
+
+    def get_is_super_like_available(self, obj):
+        request = self.context.get("request")
+        if request and hasattr(request.user, "profile"):
+            return (
+                request.user.profile.super_likes_remaining > 0
+                or request.user.profile.is_premium
+            )
+        return False
+
+
+class UserPreferencesSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = UserPreferences
+        fields = "__all__"
+        read_only_fields = ["user"]
