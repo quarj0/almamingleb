@@ -58,6 +58,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     match_percentage = serializers.SerializerMethodField()
     mutual_friends = serializers.SerializerMethodField()
     photos = serializers.SerializerMethodField()
+    gallery_photos = serializers.SerializerMethodField()
 
     class Meta:
         model = UserProfile
@@ -79,6 +80,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "match_percentage",
             "mutual_friends",
             "photos",
+            "gallery_photos",
             "last_active",
         ]
         read_only_fields = ["id", "username", "email", "is_verified", "last_active"]
@@ -105,6 +107,33 @@ class UserProfileSerializer(serializers.ModelSerializer):
         photos = []
         if obj.profile_picture:
             photos.append(obj.profile_picture.url)
+        return photos
+
+    def get_gallery_photos(self, obj):
+        request = self.context.get("request")
+        photos = []
+
+        for photo in obj.user.photos.all():
+            if not photo.image:
+                continue
+
+            image_url = photo.image.url
+            if request is not None:
+                try:
+                    image_url = request.build_absolute_uri(image_url)
+                except Exception:
+                    # Fallback to relative URL if absolute build fails
+                    pass
+
+            photos.append(
+                {
+                    "id": photo.id,
+                    "url": image_url,
+                    "is_profile_picture": photo.is_profile_picture,
+                    "order": photo.order,
+                }
+            )
+
         return photos
 
 

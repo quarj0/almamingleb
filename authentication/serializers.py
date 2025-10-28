@@ -1,17 +1,15 @@
-import random
 import re
-import string
 from datetime import timedelta
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
-from django.core.mail import send_mail
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
 
 from authentication.models import EmailVerification
 from profiles.models import UserProfile, university_choices
+from accounts.services import EmailService
 
 User = get_user_model()
 
@@ -78,32 +76,6 @@ UNIVERSITY_EMAIL_PATTERNS = {
     "Central University": r"^[\w\.-]+@stu\.central\.edu\.gh$",
     "Kumasi Technical University": r"^[\w\.-]+@stu\.kstu\.edu\.gh$",
 }
-
-
-def generate_otp() -> str:
-    return "".join(random.choices(string.digits, k=6))
-
-
-def send_verification_email(email: str, otp: str) -> None:
-    email_subject = "Flirts - Email Verification"
-    email_message = f"""
-    Welcome to Flirts!
-
-    Your verification code is: {otp}
-
-    This code will expire in 5 minutes.
-
-    If you didn't request this, please ignore this email.
-    """
-    send_mail(
-        email_subject,
-        email_message,
-        settings.EMAIL_HOST_USER,
-        [email],
-        fail_silently=False,
-    )
-
-
 class UserRegistrationSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=150)
     email = serializers.EmailField()
@@ -169,31 +141,32 @@ class UserRegistrationSerializer(serializers.Serializer):
         age = validated_data.pop("age")
 
         try:
-            user = User.objects.create_user(
-                username=validated_data["username"],
-                email=validated_data["email"],
-                password=validated_data["password"],
-                is_active=False,
-            )
+            with transaction.atomic():
+                user = User.objects.create_user(
+                    username=validated_data["username"],
+                    email=validated_data["email"],
+                    password=validated_data["password"],
+                    is_active=False,
+                )
 
-            UserProfile.objects.create(
-                user=user,
-                email=validated_data["email"],
-                university=university,
-                gender=gender,
-                age=age,
-                date_joined=timezone.now(),
-            )
+                UserProfile.objects.create(
+                    user=user,
+                    email=validated_data["email"],
+                    university=university,
+                    gender=gender,
+                    age=age,
+                    date_joined=timezone.now(),
+                )
 
-            otp = generate_otp()
-            EmailVerification.objects.create(
-                user=user, otp=otp, created_at=timezone.now()
-            )
+                if not EmailService.send_verification_email(user):
+                    raise serializers.ValidationError(
+                        "We couldn't send the verification email. Please try again later."
+                    )
 
-            send_verification_email(user.email, otp)
+                return user
 
-            return user
-
+        except serializers.ValidationError:
+            raise
         except Exception as exc:
             raise serializers.ValidationError(f"Registration failed: {str(exc)}")
 

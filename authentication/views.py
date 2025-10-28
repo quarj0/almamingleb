@@ -6,7 +6,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.utils import timezone
-from rest_framework import permissions, status
+from rest_framework import permissions, status, serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -69,6 +69,9 @@ class AuthenticationAPIView(APIView):
                     },
                     status=status.HTTP_201_CREATED,
                 )
+            except serializers.ValidationError as exc:
+                logger.warning("Registration blocked: %s", exc)
+                return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
             except Exception as exc:
                 logger.error("Registration failed: %s", exc)
                 return Response(

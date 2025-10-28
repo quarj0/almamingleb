@@ -28,28 +28,42 @@ from authentication.models import EmailVerification
 
 class EmailService:
     @staticmethod
+    def _get_from_email() -> str:
+        """Resolve the from email setting with a sensible fallback."""
+        return getattr(
+            settings,
+            "DEFAULT_FROM_EMAIL",
+            getattr(settings, "EMAIL_HOST_USER", ""),
+        )
+
+    @staticmethod
     def send_verification_email(user: User) -> bool:
-        """Send email verification OTP"""
+        """Send email verification OTP."""
+        otp = "".join(random.choices(string.digits, k=6))
+        expires_at = timezone.now() + timedelta(minutes=5)
+
+        EmailVerification.objects.update_or_create(
+            user=user,
+            defaults={
+                "otp": otp,
+                "is_verified": False,
+                "created_at": timezone.now(),
+                "expires_at": expires_at,
+            },
+        )
+
         try:
-            otp = "".join(random.choices(string.digits, k=6))
-
-            expires_at = timezone.now() + timedelta(minutes=5)
-            EmailVerification.objects.update_or_create(
-                user=user,
-                defaults={
-                    "otp": otp,
-                    "is_verified": False,
-                    "created_at": timezone.now(),
-                    "expires_at": expires_at,
-                },
+            message = (
+                "Welcome to Flirts!\n\n"
+                f"Your verification code is: {otp}\n"
+                "This code will expire in 5 minutes.\n\n"
+                "If you didn't create an account, please ignore this email."
             )
-
-            # Send email
             send_mail(
-                "Verify Your Email - Flirts",
-                f"Your verification code is: {otp}\nThis code will expire in 5 minutes.",
-                settings.DEFAULT_FROM_EMAIL,
-                [user.email],
+                subject="Verify Your Email - Flirts",
+                message=message,
+                from_email=EmailService._get_from_email(),
+                recipient_list=[user.email],
                 fail_silently=False,
             )
             return True
@@ -59,20 +73,47 @@ class EmailService:
 
     @staticmethod
     def send_password_reset_email(user: User, reset_url: str) -> bool:
-        """Send password reset email"""
+        """Send password reset email."""
         try:
-            send_mail(
-                "Reset Your Password - Flirts",
+            message = (
+                "You requested to reset your password on Flirts.\n\n"
                 f"Click the following link to reset your password: {reset_url}\n"
                 "This link will expire in 1 hour.\n\n"
-                "If you did not request this password reset, please ignore this email.",
-                settings.DEFAULT_FROM_EMAIL,
-                [user.email],
+                "If you did not request this password reset, please ignore this email."
+            )
+            send_mail(
+                subject="Reset Your Password - Flirts",
+                message=message,
+                from_email=EmailService._get_from_email(),
+                recipient_list=[user.email],
                 fail_silently=False,
             )
             return True
         except Exception as e:
             print(f"Failed to send password reset email: {e}")
+            return False
+
+    @staticmethod
+    def send_match_notification(user1: User, user2: User) -> bool:
+        """Send match notification email to both users."""
+        try:
+            message_template = (
+                "Congratulations! You and {other_username} liked each other.\n\n"
+                "Start your conversation now on Flirts!"
+            )
+            for user, other_user in [(user1, user2), (user2, user1)]:
+                send_mail(
+                    subject="It's a Match! 💕",
+                    message=message_template.format(
+                        other_username=other_user.username
+                    ),
+                    from_email=EmailService._get_from_email(),
+                    recipient_list=[user.email],
+                    fail_silently=True,
+                )
+            return True
+        except Exception as e:
+            print(f"Match notification failed: {e}")
             return False
 
 
@@ -460,70 +501,6 @@ class PaymentService:
             {"code": "vodafone", "name": "Vodafone Cash"},
             {"code": "airteltigo", "name": "AirtelTigo Money"},
         ]
-
-
-class EmailService:
-    @staticmethod
-    def send_verification_email(user: User) -> bool:
-        """Send email verification OTP to user"""
-        from django.core.mail import send_mail
-        from authentication.models import EmailVerification
-        import random
-        import string
-
-        otp = "".join(random.choices(string.digits, k=6))
-
-        # Create or update email verification
-        verification, created = EmailVerification.objects.get_or_create(
-            user=user, defaults={"otp": otp}
-        )
-        if not created:
-            verification.otp = otp
-            verification.created_at = timezone.now()
-            verification.save()
-
-        try:
-            send_mail(
-                subject="Flirts - Verify Your Email",
-                message=f"""
-                Welcome to Flirts! 🎉
-                
-                Your verification code is: {otp}
-                
-                This code will expire in 5 minutes.
-                
-                If you didn't create an account, please ignore this email.
-                """,
-                from_email=settings.EMAIL_HOST_USER,
-                recipient_list=[user.email],
-                fail_silently=False,
-            )
-            return True
-        except Exception as e:
-            print(f"Email sending failed: {e}")
-            return False
-
-    @staticmethod
-    def send_match_notification(user1: User, user2: User) -> bool:
-        """Send match notification email"""
-        try:
-            # Send to both users
-            for user, other_user in [(user1, user2), (user2, user1)]:
-                send_mail(
-                    subject="It's a Match! 💕",
-                    message=f"""
-                    Congratulations! You and {other_user.username} liked each other.
-                    
-                    Start your conversation now on Flirts!
-                    """,
-                    from_email=settings.EMAIL_HOST_USER,
-                    recipient_list=[user.email],
-                    fail_silently=True,
-                )
-            return True
-        except Exception as e:
-            print(f"Match notification failed: {e}")
-            return False
 
 
 class MatchingService:
