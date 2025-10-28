@@ -7,7 +7,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = config("SECRET_KEY")
 
-DEBUG = config("DEBUG", default=False, cast=bool)
+DEBUG = config("DEBUG", default=True, cast=bool)
 
 PAYSTACK_SECRET_KEY = config("PAYSTACK_SECRET_KEY", default="")
 PAYSTACK_PUBLIC_KEY = config("PAYSTACK_PUBLIC_KEY", default="")
@@ -17,13 +17,13 @@ ALLOWED_HOSTS = [
     "127.0.0.1",
 ]
 
-FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:3000")
+FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:5173")
 
 # CORS
 CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_ORIGINS = [
     "http://localhost:8000",
-    "http://localhost:3000",
+    "http://localhost:5173",
 ]
 
 APPEND_SLASH = True
@@ -143,12 +143,11 @@ REST_FRAMEWORK = {
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
-        "LOCATION": config("REDIS_URL", default="redis://localhost:6379/0"),
-        "OPTIONS": {
-            "ssl_cert_reqs": None,
-        },
+        "LOCATION": config("REDIS_URL", default="redis://127.0.0.1:6379/1"),
+        # "OPTIONS": {"ssl_cert_reqs": None},
     }
 }
+
 
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
@@ -180,5 +179,3 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_I18N = True
 USE_TZ = True
-
-

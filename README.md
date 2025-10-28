@@ -1,6 +1,6 @@
 # Flirts - University Dating Website
 
-Flirts is a university dating-like website designed to connect students within the same or outside university community. It facilitates social interactions, collaboration, and networking among university students.
+Flirts is a university connection-like website designed to connect students within the same or outside university community. It facilitates social interactions, collaboration, and networking among university students.
 
 ![Flirts Logo](link_to_logo_image)
 
@@ -128,7 +128,7 @@ This project is licensed under the MIT License - see the [LICENSE](LICENSE) file
 
 ### API Documentation
 
-## Flirts - University dating Website API Endpoints
+## Flirts - University connectionWebsite API Endpoints
 
 This document outlines the API endpoints available in the Flirts project.
 

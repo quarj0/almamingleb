@@ -65,7 +65,7 @@ class AccountDeleteSerializer(serializers.Serializer):
 UNIVERSITY_EMAIL_PATTERNS = {
     "University of Cape Coast": r"^[\w\.-]+@stu\.ucc\.edu\.gh$",
     "University of Ghana": r"^[\w\.-]+@ug\.edu\.gh$",
-    "Kwame Nkrumah University of Science and Technology": r"^[\w\.-]+@knust\.edu\.gh$",
+    "Kwame Nkrumah University of Science and Technology": r"^[\w\.-]+@st\.knust\.edu\.gh$",
     "University of Education, Winneba": r"^[\w\.-]+@stu\.uew\.edu\.gh$",
     "University of Mines and Technology": r"^[\w\.-]+@stu\.umat\.edu\.gh$",
     "University of Development Studies": r"^[\w\.-]+@stu\.uds\.edu\.gh$",
