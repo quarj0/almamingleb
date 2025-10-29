@@ -9,7 +9,7 @@ from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.services import MatchingService, SwipeService
+from common.services import MatchingService, SwipeService
 from common.pagination import StandardResultsSetPagination
 from common.utils import CacheManager
 from matchmaking.models import Match, UserPreferences
@@ -265,9 +265,9 @@ class ProfileGalleryView(APIView):
         return Response(
             {
                 "id": photo.id,
-                "image": request.build_absolute_uri(photo.image.url)
-                if photo.image
-                else None,
+                "image": (
+                    request.build_absolute_uri(photo.image.url) if photo.image else None
+                ),
             },
             status=status.HTTP_201_CREATED,
         )

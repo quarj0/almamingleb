@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from .models import Payment
 from .serializers import PaymentSerializer
 import uuid
-from accounts.models import UserProfile
+from profiles.models import UserProfile
 
 
 @api_view(["POST"])

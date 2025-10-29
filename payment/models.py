@@ -17,11 +17,11 @@ class PremiumTier(models.Model):
     ]
 
     name = models.CharField(max_length=50, choices=TIER_CHOICES, unique=True)
-    display_name = models.CharField(max_length=100) 
+    display_name = models.CharField(max_length=100)
     description = models.TextField()
-    monthly_price = models.DecimalField(max_digits=8, decimal_places=2) 
-    annual_price = models.DecimalField(max_digits=8, decimal_places=2) 
-    features = models.JSONField(default=dict)  
+    monthly_price = models.DecimalField(max_digits=8, decimal_places=2)
+    annual_price = models.DecimalField(max_digits=8, decimal_places=2)
+    features = models.JSONField(default=dict)
     is_active = models.BooleanField(default=True)
 
     # Paystack plan codes (will be populated when plans are created)

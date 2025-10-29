@@ -9,7 +9,7 @@ from rest_framework import serializers
 
 from authentication.models import EmailVerification
 from profiles.models import UserProfile, university_choices
-from accounts.services import EmailService
+from common.services import EmailService
 
 User = get_user_model()
 
@@ -76,6 +76,8 @@ UNIVERSITY_EMAIL_PATTERNS = {
     "Central University": r"^[\w\.-]+@stu\.central\.edu\.gh$",
     "Kumasi Technical University": r"^[\w\.-]+@stu\.kstu\.edu\.gh$",
 }
+
+
 class UserRegistrationSerializer(serializers.Serializer):
     username = serializers.CharField(max_length=150)
     email = serializers.EmailField()

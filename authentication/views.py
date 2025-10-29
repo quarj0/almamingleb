@@ -11,9 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from accounts.serializers import (
-    BasicUserSerializer,
-)
+from profiles.serializers import BasicUserSerializer
 from authentication.serializers import (
     AccountDeleteSerializer,
     ChangePasswordSerializer,
@@ -23,7 +21,7 @@ from authentication.serializers import (
     PasswordResetSerializer,
     UserRegistrationSerializer,
 )
-from accounts.services import EmailService
+from common.services import EmailService
 
 logger = logging.getLogger(__name__)
 
@@ -248,9 +246,7 @@ class AuthenticationAPIView(APIView):
             data["old_password"] = data.get("current_password")
         if "confirm_new_password" in data and "confirm_password" not in data:
             data["confirm_password"] = data.get("confirm_new_password")
-        serializer = ChangePasswordSerializer(
-            data=data, context={"request": request}
-        )
+        serializer = ChangePasswordSerializer(data=data, context={"request": request})
         if serializer.is_valid():
             user = request.user
             user.set_password(serializer.validated_data["new_password"])

@@ -8,8 +8,8 @@ from django.utils import timezone
 from django.contrib.auth.models import User
 
 from messaging.models import Message
-from accounts.permissions import IsPremiumUser
-from accounts.services import MatchingService, NotificationService
+from premium.permissions import IsPremiumUser
+from common.services import MatchingService, NotificationService
 from common.pagination import StandardResultsSetPagination
 from common.utils import CacheManager
 from messaging.serializers import MessageSerializer, SendMessageSerializer

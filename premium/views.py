@@ -3,7 +3,7 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.services import PaymentService, ProfileService
+from common.services import PaymentService, ProfileService
 from common.utils import CacheManager
 from payment.models import PremiumTier
 from premium.serializers import (

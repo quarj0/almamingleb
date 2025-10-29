@@ -104,9 +104,7 @@ class EmailService:
             for user, other_user in [(user1, user2), (user2, user1)]:
                 send_mail(
                     subject="It's a Match! 💕",
-                    message=message_template.format(
-                        other_username=other_user.username
-                    ),
+                    message=message_template.format(other_username=other_user.username),
                     from_email=EmailService._get_from_email(),
                     recipient_list=[user.email],
                     fail_silently=True,

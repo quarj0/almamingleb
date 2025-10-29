@@ -1,5 +1,5 @@
 from django.utils import timezone
-from payment.models import PremiumSubscription
+from .models import PremiumSubscription
 from profiles.models import UserProfile
 
 

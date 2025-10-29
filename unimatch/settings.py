@@ -41,7 +41,6 @@ INSTALLED_APPS = [
     "channels",
     "corsheaders",
     "rest_framework",
-    "accounts",
     "authentication",
     "profiles",
     "matchmaking",
@@ -49,6 +48,7 @@ INSTALLED_APPS = [
     "notifications",
     "premium",
     "payment",
+    "campus",
 ]
 
 MIDDLEWARE = [

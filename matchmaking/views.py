@@ -9,7 +9,7 @@ from rest_framework.views import APIView
 
 from common.utils import CacheManager
 from matchmaking.models import Favorite, Like, Match
-from accounts.services import MatchingService, NotificationService, SwipeService
+from common.services import MatchingService, NotificationService, SwipeService
 from common.pagination import StandardResultsSetPagination
 from matchmaking.serializers import (
     FavoriteCreateSerializer,
