@@ -193,11 +193,13 @@ class MatchViewSet(viewsets.ReadOnlyModelViewSet):
             )
             cached_conversations = CacheManager.get_cache(cache_key)
             if cached_conversations:
-                return Response(
-                    {"success": True, "conversations": cached_conversations}
-                )
+                return Response(cached_conversations)
 
             conversations = MatchingService.get_user_conversations(request.user)
+            response_data = {"count": len(conversations), "results": conversations}
+
+            CacheManager.set_cache(cache_key, response_data, timeout=300)
+            return Response(response_data)
             CacheManager.set_cache(cache_key, conversations, timeout=300)
             return Response({"success": True, "conversations": conversations})
         except Exception as exc:

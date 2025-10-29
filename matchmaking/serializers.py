@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.db import models
 from rest_framework import serializers
 
-from matchmaking.models import Favorite, Like, Match
+from matchmaking.models import Favorite, Like, Match, AdvancedFilter, FilterMatch
 from messaging.models import Message
 from profiles.serializers import BasicUserSerializer
 
@@ -96,3 +96,53 @@ class FavoriteCreateSerializer(serializers.Serializer):
             raise serializers.ValidationError("User not found.")
 
         return value
+
+
+class AdvancedFilterSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AdvancedFilter
+        fields = [
+            "id",
+            "name",
+            "is_active",
+            "faculty",
+            "year_group",
+            "interests",
+            "same_faculty",
+            "same_year",
+            "max_distance",
+            "location_required",
+            "min_common_interests",
+            "last_active_days",
+            "verified_only",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]
+
+    def validate(self, data):
+        # Ensure premium user for advanced filters
+        user = self.context["request"].user
+        if (
+            not hasattr(user, "premium_subscription")
+            or not user.premium_subscription.is_active
+        ):
+            raise serializers.ValidationError(
+                "Advanced filters require an active premium subscription"
+            )
+        return data
+
+
+class FilterMatchSerializer(serializers.ModelSerializer):
+    matched_user = BasicUserSerializer(read_only=True)
+
+    class Meta:
+        model = FilterMatch
+        fields = [
+            "id",
+            "filter",
+            "matched_user",
+            "score",
+            "matched_criteria",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at"]

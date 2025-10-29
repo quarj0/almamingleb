@@ -17,7 +17,7 @@ urlpatterns = [
     path("account/profile/", include("profiles.urls")),
     path("account/profiles/", include("profiles.urls")),
     path("account/messages/", include("messaging.urls")),
-    path("account/premium/", include("premium.urls")),
+    path("premium/", include("premium.urls")),
     path("account/notifications/", include("notifications.urls")),
     path(
         "account/preferences/",

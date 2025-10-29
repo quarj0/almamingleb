@@ -1,6 +1,38 @@
 from rest_framework import serializers
+from .models import Payment, PremiumTier
 
 
-class PaymentSerializer(serializers.Serializer):
-    amount = serializers.DecimalField(max_digits=10, decimal_places=2)
-    email = serializers.EmailField()
+class PremiumTierSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PremiumTier
+        fields = [
+            "id",
+            "name",
+            "display_name",
+            "description",
+            "monthly_price",
+            "annual_price",
+            "features",
+            "is_active",
+        ]
+
+
+class PaymentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Payment
+        fields = [
+            "id",
+            "amount",
+            "payment_method",
+            "status",
+            "reference",
+            "metadata",
+            "created_at",
+        ]
+        read_only_fields = ["id", "created_at", "status"]
+
+
+class SubscriptionPaymentSerializer(serializers.Serializer):
+    tier_id = serializers.IntegerField()
+    billing_cycle = serializers.ChoiceField(choices=["monthly", "annual"])
+    payment_method_id = serializers.CharField()

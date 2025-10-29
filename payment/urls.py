@@ -1,7 +1,8 @@
 from django.urls import path
-from .views import initiate_payment, payment_webhook
+from .views import PaymentAPIView
+from .views_webhook import PaystackWebhookView
 
 urlpatterns = [
-    path("initiate/", initiate_payment, name="initiate_payment"),
-    path("webhook/", payment_webhook, name="payment_webhook"),
+    path("", PaymentAPIView.as_view(), name="payment"),
+    path("webhook/paystack/", PaystackWebhookView.as_view(), name="paystack_webhook"),
 ]

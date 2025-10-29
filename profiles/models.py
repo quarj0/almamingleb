@@ -7,6 +7,85 @@ from django.utils import timezone
 User = get_user_model()
 
 
+class ProfileTheme(models.Model):
+    """Profile theme options for premium users"""
+
+    name = models.CharField(max_length=50, unique=True)
+    display_name = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
+
+    # Theme colors
+    primary_color = models.CharField(max_length=7)  # Hex color code
+    secondary_color = models.CharField(max_length=7)
+    accent_color = models.CharField(max_length=7)
+    background_color = models.CharField(max_length=7)
+    text_color = models.CharField(max_length=7)
+
+    # Optional gradient colors
+    gradient_start = models.CharField(max_length=7, blank=True)
+    gradient_end = models.CharField(max_length=7, blank=True)
+
+    # Optional background pattern
+    background_pattern = models.CharField(max_length=255, blank=True)
+
+    # Theme availability
+    is_active = models.BooleanField(default=True)
+    premium_only = models.BooleanField(default=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.display_name
+
+    class Meta:
+        ordering = ["name"]
+
+
+class UserTheme(models.Model):
+    """User's selected theme"""
+
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="user_theme"
+    )
+    theme = models.ForeignKey(ProfileTheme, on_delete=models.SET_NULL, null=True)
+
+    # Custom color overrides (if allowed)
+    custom_primary_color = models.CharField(max_length=7, blank=True)
+    custom_accent_color = models.CharField(max_length=7, blank=True)
+
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username}'s theme"
+
+    def get_theme_colors(self):
+        """Get effective theme colors including any custom overrides"""
+        colors = {
+            "primary": (
+                self.custom_primary_color or self.theme.primary_color
+                if self.theme
+                else "#000000"
+            ),
+            "secondary": self.theme.secondary_color if self.theme else "#ffffff",
+            "accent": (
+                self.custom_accent_color or self.theme.accent_color
+                if self.theme
+                else "#000000"
+            ),
+            "background": self.theme.background_color if self.theme else "#ffffff",
+            "text": self.theme.text_color if self.theme else "#000000",
+        }
+
+        if self.theme and self.theme.gradient_start and self.theme.gradient_end:
+            colors["gradient"] = {
+                "start": self.theme.gradient_start,
+                "end": self.theme.gradient_end,
+            }
+
+        return colors
+
+
 university_choices = (
     ("ucc", "University of Cape Coast"),
     ("ug", "University of Ghana"),
@@ -190,6 +269,7 @@ class UserProfile(models.Model):
     phone_number = models.CharField(max_length=20, blank=True, null=True)
     fernet_key = models.CharField(max_length=44, blank=True, null=True)
     usercoins = models.IntegerField(default=0)
+    show_me_on_app = models.BooleanField(default=True)
 
     class Meta:
         db_table = "accounts_userprofile"

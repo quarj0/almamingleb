@@ -37,10 +37,16 @@ class PremiumAPIView(APIView):
             except Exception:
                 pass
 
+            # Get available features for current subscription
+            features = {}
+            if subscription and subscription.is_active():
+                features = subscription.tier.features
+
             payload = {
                 "tiers": tier_serializer.data,
                 "current_subscription": subscription_data,
                 "is_premium": subscription.is_active() if subscription else False,
+                "features": features,
             }
             CacheManager.set_cache(cache_key, payload, timeout=300)
             return Response(payload)

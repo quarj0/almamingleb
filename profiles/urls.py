@@ -6,8 +6,12 @@ from profiles.views import (
     UserPreferencesAPIView,
     UserProfileViewSet,
 )
+from profiles.views_theme import list_themes, user_theme
 
 urlpatterns = [
+    # Theme endpoints
+    path("themes/", list_themes, name="theme-list"),
+    path("themes/me/", user_theme, name="user-theme"),
     path(
         "",
         UserProfileViewSet.as_view({"get": "list", "post": "create"}),

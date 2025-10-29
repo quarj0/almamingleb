@@ -98,6 +98,85 @@ class UserPreferences(models.Model):
 
 
 class SwipeHistory(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="swipes")
+    swiped_user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="swiped_by_users"
+    )
+    direction = models.CharField(max_length=10)  # 'left' or 'right'
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "accounts_swipehistory"
+        managed = False
+        unique_together = ("user", "swiped_user")
+
+    def __str__(self):
+        return f"{self.user.username} swiped {self.direction} on {self.swiped_user.username}"
+
+
+class AdvancedFilter(models.Model):
+    """User's saved advanced filters for matchmaking"""
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="advanced_filters"
+    )
+    name = models.CharField(max_length=50)
+    is_active = models.BooleanField(default=True)
+
+    # Filter criteria
+    faculty = models.CharField(max_length=100, blank=True)
+    year_group = models.CharField(max_length=50, blank=True)
+    interests = models.JSONField(default=list)  # List of interest tags
+
+    # Academic preferences
+    same_faculty = models.BooleanField(default=False)
+    same_year = models.BooleanField(default=False)
+
+    # Location preferences
+    max_distance = models.IntegerField(default=50)  # in kilometers
+    location_required = models.BooleanField(default=False)
+
+    # Interest preferences
+    min_common_interests = models.IntegerField(default=1)
+
+    # Activity preferences
+    last_active_days = models.IntegerField(default=30)
+    verified_only = models.BooleanField(default=False)
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.user.username}'s filter: {self.name}"
+
+    class Meta:
+        ordering = ["-updated_at"]
+        unique_together = ["user", "name"]
+
+
+class FilterMatch(models.Model):
+    """Track matches from advanced filters"""
+
+    filter = models.ForeignKey(
+        AdvancedFilter, on_delete=models.CASCADE, related_name="matches"
+    )
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="filter_matches"
+    )
+    matched_user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="matched_in_filters"
+    )
+    score = models.FloatField()  # Match score percentage
+    matched_criteria = models.JSONField()  # List of matched filter criteria
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-score", "-created_at"]
+        unique_together = ["filter", "user", "matched_user"]
+
+    def __str__(self):
+        return f"Match: {self.user.username} -> {self.matched_user.username} ({self.score}%)"
+
     ACTION_CHOICES = [
         ("like", "Like"),
         ("pass", "Pass"),

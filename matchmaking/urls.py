@@ -1,6 +1,12 @@
-from django.urls import path
+from django.urls import path, include
+from rest_framework.routers import DefaultRouter
 
 from matchmaking.views import FavoriteViewSet, MatchViewSet, SwipeAPIView
+from matchmaking.views_advanced import AdvancedFilterViewSet
+
+# Create a router for viewsets
+router = DefaultRouter()
+router.register(r"filters", AdvancedFilterViewSet, basename="filter")
 
 urlpatterns = [
     path("swipe/like/", SwipeAPIView.as_view(), {"action": "like"}, name="swipe-like"),
@@ -41,4 +47,6 @@ urlpatterns = [
         FavoriteViewSet.as_view({"get": "retrieve", "delete": "destroy"}),
         name="favorite-detail",
     ),
+    # Include advanced filter URLs
+    path("", include(router.urls)),
 ]
