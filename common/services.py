@@ -1,3 +1,8 @@
+import logging
+from datetime import timedelta
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.utils import timezone
 from matchmaking.models import Like, Match, SwipeHistory, UserPreferences
 from messaging.models import Message
 from notifications.models import Notification
@@ -9,6 +14,10 @@ from profiles.models import (
     UserLocation,
     UserProfile,
 )
+
+logger = logging.getLogger(__name__)
+User = get_user_model()
+
 from typing import List, Optional, Dict, Any
 import math, random, string, smtplib, logging, ssl, json, requests
 from datetime import timedelta, date
@@ -19,7 +28,7 @@ from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.mail import send_mail, EmailMultiAlternatives
 from django.db import transaction
-from payment.models import PremiumSubscription, PremiumTier
+from payment.models import PremiumSubscription, PremiumTier, Payment
 from authentication.models import EmailVerification
 from django.db.models.functions import Random
 
@@ -200,6 +209,7 @@ class PaymentService:
             "phone": getattr(user.profile, "phone_number", ""),
             "metadata": {"user_id": user.id, "username": user.username},
         }
+
         res = requests.post(
             url, headers=PaymentService.get_paystack_headers(), json=data
         )
@@ -207,16 +217,34 @@ class PaymentService:
             result = res.json()
             code = result["data"]["customer_code"]
             user.profile.paystack_customer_code = code
-            user.profile.save()
+            user.profile.save(update_fields=["paystack_customer_code"])
             return code
-        raise Exception(f"Paystack error: {res.text}")
+        raise Exception(f"Paystack customer creation failed: {res.text}")
 
     @staticmethod
     def initialize_payment(
-        user: User, amount: Decimal, tier_name: str, billing_cycle: str
+        user: User,
+        amount: Decimal,
+        tier_name: str,
+        billing_cycle: str,
+        payment_method: str = None,
     ):
-        """Initialize a Paystack transaction"""
         ref = f"flirts_{user.id}_{timezone.now().strftime('%Y%m%d%H%M%S')}"
+
+        # Map payment methods to Paystack channels
+        channels = {
+            "card": ["card"],
+            "bank_transfer": ["bank_transfer"],
+            "mtn_momo": ["mobile_money"],
+            "vodafone_cash": ["mobile_money"],
+            "airteltigo_money": ["mobile_money"],
+        }
+
+        # Use selected channel or all channels if not specified
+        selected_channels = channels.get(
+            payment_method, ["card", "mobile_money", "bank_transfer"]
+        )
+
         payload = {
             "email": user.email,
             "amount": int(amount * 100),
@@ -227,9 +255,11 @@ class PaymentService:
                 "user_id": user.id,
                 "tier_name": tier_name,
                 "billing_cycle": billing_cycle,
+                "payment_method": payment_method,
             },
-            "channels": ["card", "mobile_money", "bank_transfer"],
+            "channels": selected_channels,
         }
+
         res = requests.post(
             f"{PaymentService.PAYSTACK_BASE_URL}/transaction/initialize",
             headers=PaymentService.get_paystack_headers(),
@@ -237,7 +267,7 @@ class PaymentService:
         )
         if res.ok:
             return res.json()["data"]
-        raise Exception(f"Payment init failed: {res.text}")
+        raise Exception(f"Payment initialization failed: {res.text}")
 
     @staticmethod
     def verify_payment(reference: str):
@@ -249,14 +279,99 @@ class PaymentService:
             return res.json()["data"]
         raise Exception(f"Verification failed: {res.text}")
 
+    # ----------------------------
+    # 🔹 Create or renew subscription
+    # ----------------------------
+    @staticmethod
+    def create_subscription(
+        user: User, tier_id: int, payment_method_id: str, billing_cycle: str
+    ):
+        """Create or renew a premium subscription and initialize payment."""
+        tier = PremiumTier.objects.get(id=tier_id)
+        amount = tier.get_price(billing_cycle)
+
+        try:
+            # Initialize Paystack transaction
+            # Get the payment method type from the payment_method_id
+            payment_method = (
+                payment_method_id.split(":")[0] if payment_method_id else None
+            )
+
+            # Initialize payment with Paystack
+            payment_data = PaymentService.initialize_payment(
+                user=user,
+                amount=amount,
+                tier_name=tier.name,
+                billing_cycle=billing_cycle,
+                payment_method=payment_method,
+            )
+
+            # Subscription duration
+            start_date = timezone.now()
+            end_date = start_date + timedelta(
+                days=30 if billing_cycle == "monthly" else 365
+            )
+
+            # Avoid duplicate active subscription
+            subscription, _ = PremiumSubscription.objects.update_or_create(
+                user=user,
+                defaults={
+                    "tier": tier,
+                    "billing_cycle": billing_cycle,
+                    "status": "pending",
+                    "start_date": start_date,
+                    "end_date": end_date,
+                    "paystack_subscription_code": None,
+                    "paystack_customer_code": None,
+                    "paystack_plan_code": None,
+                },
+            )
+
+            # Create a payment record linked to this subscription
+            Payment.objects.create(
+                user=user,
+                amount=amount,
+                payment_method=payment_method_id.split(":")[0],
+                payment_type="subscription",
+                status="initiated",
+                paystack_reference=payment_data["reference"],
+                metadata={
+                    "billing_cycle": billing_cycle,
+                    "tier_id": tier.id,
+                    "tier_name": tier.name,
+                },
+                subscription=subscription,
+            )
+
+            logger.info(f"Subscription initialized for user {user.id} — {tier.name}")
+            return {
+                "authorization_url": payment_data["authorization_url"],
+                "reference": payment_data["reference"],
+                "subscription_id": subscription.id,
+            }
+
+        except Exception as e:
+            logger.error(f"Failed to create subscription: {e}", exc_info=True)
+            raise Exception(f"Subscription creation failed: {str(e)}")
+
     @staticmethod
     def activate_premium_features(user: User):
-        """Grant premium benefits"""
-        p = user.profile
-        p.is_premium = True
-        p.super_likes_remaining = 5
-        p.boosts_remaining = 3
-        p.save()
+        """Grant premium privileges after successful payment verification."""
+        profile = user.profile
+        profile.is_premium = True
+        profile.super_likes_remaining = 5
+        profile.boosts_remaining = 3
+        profile.save(
+            update_fields=["is_premium", "super_likes_remaining", "boosts_remaining"]
+        )
+
+        # Activate subscription
+        subscription = getattr(user, "premium_subscription", None)
+        if subscription:
+            subscription.status = "active"
+            subscription.save(update_fields=["status"])
+
+        logger.info(f"✅ Premium features activated for {user.username}")
 
 
 # ============================================================

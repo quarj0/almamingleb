@@ -32,12 +32,18 @@ class PaymentAPIView(APIView):
             # Get price based on billing cycle
             amount = tier.get_price(billing_cycle)
 
+            # Get the payment method type (e.g., card, bank_transfer, mtn_momo)
+            payment_method = (
+                payment_method_id.split(":")[0] if payment_method_id else None
+            )
+
             # Initialize payment with Paystack
             payment_data = PaymentService.initialize_payment(
                 user=request.user,
                 amount=amount,
                 tier_name=tier.name,
                 billing_cycle=billing_cycle,
+                payment_method=payment_method,
             )
 
             # Create payment record

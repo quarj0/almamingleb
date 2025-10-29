@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from matchmaking.models import UserPreferences
-from profiles.models import ProfileBoost, UserProfile, UserProfileViewers
+from profiles.models import ProfileBoost, UserProfile, UserProfileViewers, Photo
 
 User = get_user_model()
 
@@ -88,7 +88,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     def get_is_premium(self, obj):
         return (
             hasattr(obj.user, "premium_subscription")
-            and obj.user.premium_subscription.is_active()
+            and obj.user.premium_subscription.is_active
         )
 
     def get_match_percentage(self, obj):
@@ -104,37 +104,47 @@ class UserProfileSerializer(serializers.ModelSerializer):
         return None
 
     def get_photos(self, obj):
+        request = self.context.get("request")
         photos = []
         if obj.profile_picture:
-            photos.append(obj.profile_picture.url)
+            try:
+                url = obj.profile_picture.url
+                if request:
+                    url = request.build_absolute_uri(url)
+                photos.append(url)
+            except Exception:
+                pass
         return photos
 
     def get_gallery_photos(self, obj):
         request = self.context.get("request")
         photos = []
 
-        for photo in obj.user.photos.all():
-            if not photo.image:
-                continue
+        try:
+            for photo in obj.user.photos.select_related("user").all():
+                if not photo.image:
+                    continue
 
-            image_url = photo.image.url
-            if request is not None:
                 try:
-                    image_url = request.build_absolute_uri(image_url)
+                    image_url = photo.image.url
+                    if request is not None:
+                        image_url = request.build_absolute_uri(image_url)
+
+                    photos.append(
+                        {
+                            "id": photo.id,
+                            "url": image_url,
+                            "is_profile_picture": photo.is_profile_picture,
+                            "order": photo.order,
+                        }
+                    )
                 except Exception:
-                    # Fallback to relative URL if absolute build fails
-                    pass
+                    continue
 
-            photos.append(
-                {
-                    "id": photo.id,
-                    "url": image_url,
-                    "is_profile_picture": photo.is_profile_picture,
-                    "order": photo.order,
-                }
-            )
+        except Exception:
+            pass
 
-        return photos
+        return sorted(photos, key=lambda x: (x["order"], x["id"]))
 
 
 class UserProfileUpdateSerializer(serializers.ModelSerializer):
@@ -148,6 +158,27 @@ class UserProfileUpdateSerializer(serializers.ModelSerializer):
             "about_section",
             "gallery",
         ]
+
+    def update(self, instance, validated_data):
+        if "profile_picture" in validated_data:
+            # If there was a previous profile photo in Photos model, unset it
+            Photo.objects.filter(user=instance.user, is_profile_picture=True).update(
+                is_profile_picture=False
+            )
+
+            # Create a new photo entry if a profile picture is uploaded
+            try:
+                if validated_data["profile_picture"]:
+                    photo = Photo.objects.create(
+                        user=instance.user,
+                        image=validated_data["profile_picture"],
+                        is_profile_picture=True,
+                        order=0,
+                    )
+            except Exception as e:
+                pass  # Handle gracefully if photo creation fails
+
+        return super().update(instance, validated_data)
 
     def validate_age(self, value):
         if value < 18 or value > 35:

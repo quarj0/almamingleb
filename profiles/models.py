@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from django.contrib.auth import get_user_model
 from django.db import models
 from django.utils import timezone
+from cloudinary.models import CloudinaryField
 
 User = get_user_model()
 
@@ -251,11 +252,11 @@ class UserProfile(models.Model):
     university = models.CharField(max_length=255, choices=university_choices)
     gender = models.CharField(max_length=50, null=True)
     age = models.IntegerField(null=True, blank=True)
-    profile_picture = models.ImageField(upload_to="images/", null=True, blank=True)
+    profile_picture = CloudinaryField("image", null=True, blank=True)
     basic_information = models.TextField(null=True, blank=True)
     passions = models.TextField(null=True, blank=True)
     about_section = models.TextField(null=True, blank=True)
-    gallery = models.ImageField(upload_to="galleries/", null=True, blank=True)
+    gallery = CloudinaryField("image", null=True, blank=True)
     is_verified = models.BooleanField(default=False)
     verification_date = models.DateTimeField(null=True, blank=True)
     last_active = models.DateTimeField(auto_now=True)

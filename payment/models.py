@@ -1,10 +1,8 @@
-# payment/models.py
 from django.db import models
 from django.contrib.auth.models import User
 from django.utils import timezone
-from datetime import timedelta
+from datetime import timedelta, datetime
 import uuid
-import json
 
 
 class PremiumTier(models.Model):
@@ -24,7 +22,6 @@ class PremiumTier(models.Model):
     features = models.JSONField(default=dict)
     is_active = models.BooleanField(default=True)
 
-    # Paystack plan codes (will be populated when plans are created)
     paystack_monthly_plan = models.CharField(max_length=100, blank=True, null=True)
     paystack_annual_plan = models.CharField(max_length=100, blank=True, null=True)
 
@@ -62,20 +59,16 @@ class PremiumSubscription(models.Model):
     billing_cycle = models.CharField(max_length=10, choices=BILLING_CHOICES)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
 
-    # Subscription dates
     start_date = models.DateTimeField(default=timezone.now)
     end_date = models.DateTimeField()
     next_billing_date = models.DateTimeField(null=True, blank=True)
 
-    # Paystack subscription details
     paystack_subscription_code = models.CharField(max_length=100, blank=True, null=True)
     paystack_customer_code = models.CharField(max_length=100, blank=True, null=True)
     paystack_plan_code = models.CharField(max_length=100, blank=True, null=True)
 
-    # Settings
     auto_renew = models.BooleanField(default=True)
 
-    # Tracking
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -94,13 +87,23 @@ class PremiumSubscription(models.Model):
         return self.status == "active" and self.end_date > timezone.now()
 
     def days_remaining(self):
-        """Get days remaining in subscription"""
-        if self.is_active:
-            return (self.end_date - timezone.now()).days
-        return 0
+        """Get days remaining safely (supports date or datetime)"""
+        if not self.end_date:
+            return 0
+
+        # Ensure datetime compatibility
+        if isinstance(self.end_date, datetime):
+            end_dt = self.end_date
+        else:
+            end_dt = timezone.make_aware(
+                datetime.combine(self.end_date, datetime.min.time())
+            )
+
+        diff = end_dt - timezone.now()
+        return max(0, diff.days)
 
     def extend_subscription(self, days=30):
-        """Extend subscription by specified days"""
+        """Extend subscription by billing cycle"""
         if self.billing_cycle == "monthly":
             self.end_date = timezone.now() + timedelta(days=30)
         else:
@@ -137,39 +140,32 @@ class Payment(models.Model):
         ("extra_photos", "Extra Photo Slots"),
     ]
 
-    # Basic payment info
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="payments")
-    amount = models.DecimalField(max_digits=10, decimal_places=2)  # Amount in GHS
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
     currency = models.CharField(max_length=3, default="GHS")
     reference = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
 
-    # Payment details
     status = models.CharField(
         max_length=20, choices=PAYMENT_STATUS_CHOICES, default="initiated"
     )
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES)
     payment_type = models.CharField(max_length=20, choices=PAYMENT_TYPE_CHOICES)
 
-    # Contact info
     phone_number = models.CharField(max_length=15, blank=True, null=True)
     email = models.EmailField(blank=True, null=True)
 
-    # Paystack specific fields
     paystack_reference = models.CharField(max_length=100, blank=True, null=True)
     paystack_access_code = models.CharField(max_length=100, blank=True, null=True)
     authorization_code = models.CharField(max_length=100, blank=True, null=True)
     paystack_transaction_id = models.CharField(max_length=100, blank=True, null=True)
 
-    # Related models
     subscription = models.ForeignKey(
         PremiumSubscription, on_delete=models.SET_NULL, null=True, blank=True
     )
 
-    # Additional data
     metadata = models.JSONField(default=dict, blank=True)
     provider_response = models.JSONField(default=dict, blank=True)
 
-    # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     completed_at = models.DateTimeField(null=True, blank=True)
@@ -195,22 +191,18 @@ class Payment(models.Model):
         return self.status in ["initiated", "pending"]
 
     def get_metadata(self, key, default=None):
-        """Helper method to get metadata values"""
         return self.metadata.get(key, default)
 
     def set_metadata(self, key, value):
-        """Helper method to set metadata values"""
         self.metadata[key] = value
         self.save(update_fields=["metadata"])
 
     def mark_completed(self):
-        """Mark payment as completed"""
         self.status = "completed"
         self.completed_at = timezone.now()
         self.save()
 
     def mark_failed(self, reason=None):
-        """Mark payment as failed"""
         self.status = "failed"
         if reason:
             self.set_metadata("failure_reason", reason)
@@ -220,24 +212,18 @@ class Payment(models.Model):
 class PaymentWebhook(models.Model):
     """Store webhook events from Paystack"""
 
-    # Webhook details
-    event_type = models.CharField(max_length=100)  # e.g., 'charge.success'
+    event_type = models.CharField(max_length=100)
     paystack_reference = models.CharField(max_length=100)
-
-    # Webhook data
     payload = models.JSONField()
-    signature = models.CharField(max_length=255)  # For verification
+    signature = models.CharField(max_length=255)
 
-    # Processing status
     processed = models.BooleanField(default=False)
     processing_attempts = models.IntegerField(default=0)
 
-    # Related payment
     payment = models.ForeignKey(
         Payment, on_delete=models.CASCADE, null=True, blank=True
     )
 
-    # Timestamps
     created_at = models.DateTimeField(auto_now_add=True)
     processed_at = models.DateTimeField(null=True, blank=True)
 
@@ -252,7 +238,6 @@ class PaymentWebhook(models.Model):
         return f"Webhook: {self.event_type} - {self.paystack_reference}"
 
     def mark_processed(self):
-        """Mark webhook as processed"""
         self.processed = True
         self.processed_at = timezone.now()
         self.save()
@@ -263,20 +248,18 @@ class CoinPackage(models.Model):
 
     name = models.CharField(max_length=100)
     coins = models.IntegerField()
-    price = models.DecimalField(max_digits=8, decimal_places=2)  # In GHS
-    # Extra coins for larger packages
+    price = models.DecimalField(max_digits=8, decimal_places=2)
     bonus_coins = models.IntegerField(default=0)
     is_active = models.BooleanField(default=True)
     sort_order = models.IntegerField(default=0)
-
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         ordering = ["sort_order", "price"]
 
     def __str__(self):
-        total_coins = self.coins + self.bonus_coins
-        return f"{self.name} - {total_coins} coins - ₵{self.price}"
+        total = self.coins + self.bonus_coins
+        return f"{self.name} - {total} coins - ₵{self.price}"
 
     @property
     def total_coins(self):
@@ -297,23 +280,15 @@ class OneTimePurchase(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="purchases")
     purchase_type = models.CharField(max_length=50, choices=PURCHASE_TYPES)
     amount = models.DecimalField(max_digits=8, decimal_places=2)
-    # For packs (e.g., 5 super likes)
     quantity = models.IntegerField(default=1)
 
-    # Payment reference
     payment = models.OneToOneField(
         Payment, on_delete=models.CASCADE, related_name="purchase"
     )
 
-    # Purchase status
     is_active = models.BooleanField(default=True)
-    expires_at = models.DateTimeField(
-        null=True, blank=True
-    )  # For time-limited purchases
-
-    # Additional purchase data
+    expires_at = models.DateTimeField(null=True, blank=True)
     metadata = models.JSONField(default=dict, blank=True)
-
     purchased_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -324,27 +299,19 @@ class OneTimePurchase(models.Model):
 
     @property
     def is_expired(self):
-        if self.expires_at:
-            return timezone.now() > self.expires_at
-        return False
+        return bool(self.expires_at and timezone.now() > self.expires_at)
 
     def activate(self):
-        """Activate the purchase and apply benefits"""
+        """Apply purchased benefits"""
+        profile = self.user.profile
         if self.purchase_type == "verification_badge":
-            profile = self.user.profile
             profile.is_verified = True
             profile.verification_date = timezone.now()
-            profile.save()
-
         elif self.purchase_type == "super_likes":
-            profile = self.user.profile
             profile.super_likes_remaining += self.quantity
-            profile.save()
-
         elif self.purchase_type == "profile_boost":
-            profile = self.user.profile
             profile.boosts_remaining += self.quantity
-            profile.save()
+        profile.save()
 
         self.is_active = True
         self.save()
@@ -353,23 +320,19 @@ class OneTimePurchase(models.Model):
 class PaymentSettings(models.Model):
     """Global payment settings"""
 
-    # Mobile Money API credentials (encrypted)
     mtn_momo_api_key = models.CharField(max_length=255, blank=True, null=True)
     vodafone_api_key = models.CharField(max_length=255, blank=True, null=True)
     airteltigo_api_key = models.CharField(max_length=255, blank=True, null=True)
 
-    # Paystack settings
     paystack_public_key = models.CharField(max_length=255, blank=True, null=True)
     paystack_secret_key = models.CharField(max_length=255, blank=True, null=True)
     paystack_webhook_secret = models.CharField(max_length=255, blank=True, null=True)
 
-    # General settings
     default_currency = models.CharField(max_length=3, default="GHS")
     minimum_coin_purchase = models.DecimalField(
         max_digits=6, decimal_places=2, default=5.00
     )
 
-    # Transaction fees (if any)
     mobile_money_fee_percentage = models.DecimalField(
         max_digits=5, decimal_places=2, default=0.00
     )
