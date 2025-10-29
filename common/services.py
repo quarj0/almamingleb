@@ -22,96 +22,206 @@ from decimal import Decimal
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.mail import send_mail
+
+from django.core.mail import EmailMultiAlternatives
+
+import random, string, smtplib, logging
+
 from payment.models import PremiumSubscription, PremiumTier
 from authentication.models import EmailVerification
 
 
 class EmailService:
+    BRAND_COLOR = "#ec4899"  # Flirts pink
+
     @staticmethod
     def _get_from_email() -> str:
         """Resolve the from email setting with a sensible fallback."""
-        return getattr(
-            settings,
-            "DEFAULT_FROM_EMAIL",
-            getattr(settings, "EMAIL_HOST_USER", ""),
+        from_email = getattr(settings, "DEFAULT_FROM_EMAIL", "") or getattr(
+            settings, "EMAIL_HOST_USER", ""
         )
+        if not from_email:
+            raise ValueError(
+                "No sender email configured. Check EMAIL_HOST_USER or DEFAULT_FROM_EMAIL settings."
+            )
+        return from_email
 
     @staticmethod
+    def _test_smtp_connection() -> None:
+        """Test SMTP connection before sending."""
+        logger = logging.getLogger("django.mail")
+
+        try:
+            logger.debug("Testing SMTP connection...")
+            with smtplib.SMTP(
+                settings.EMAIL_HOST, settings.EMAIL_PORT, timeout=20
+            ) as server:
+                if getattr(settings, "EMAIL_USE_TLS", False):
+                    server.starttls()
+                if settings.EMAIL_HOST_USER and settings.EMAIL_HOST_PASSWORD:
+                    server.login(settings.EMAIL_HOST_USER, settings.EMAIL_HOST_PASSWORD)
+            logger.debug("SMTP connection test successful")
+        except Exception as e:
+            logger.error(f"SMTP connection test failed: {e}", exc_info=True)
+            raise
+
+    # ------------------------------------------------------------
+    # 🔹 Helper to send professional HTML email
+    # ------------------------------------------------------------
+    @staticmethod
+    def _send_html_email(
+        subject: str, to: str, text_message: str, html_body: str
+    ) -> None:
+        email = EmailMultiAlternatives(
+            subject=subject,
+            body=text_message,
+            from_email=EmailService._get_from_email(),
+            to=[to],
+        )
+        email.attach_alternative(html_body, "text/html")
+        email.send(fail_silently=False)
+
+    # ------------------------------------------------------------
+    # 🔸 Verification Email
+    # ------------------------------------------------------------
+    @staticmethod
     def send_verification_email(user: User) -> bool:
-        """Send email verification OTP."""
+        """Send a professional verification email."""
+        logger = logging.getLogger("django.mail")
+
         otp = "".join(random.choices(string.digits, k=6))
         expires_at = timezone.now() + timedelta(minutes=5)
 
-        EmailVerification.objects.update_or_create(
-            user=user,
-            defaults={
-                "otp": otp,
-                "is_verified": False,
-                "created_at": timezone.now(),
-                "expires_at": expires_at,
-            },
-        )
-
         try:
-            message = (
-                "Welcome to Flirts!\n\n"
-                f"Your verification code is: {otp}\n"
-                "This code will expire in 5 minutes.\n\n"
-                "If you didn't create an account, please ignore this email."
+            EmailService._test_smtp_connection()
+
+            EmailVerification.objects.update_or_create(
+                user=user,
+                defaults={
+                    "otp": otp,
+                    "is_verified": False,
+                    "created_at": timezone.now(),
+                    "expires_at": expires_at,
+                },
             )
-            send_mail(
-                subject="Verify Your Email - Flirts",
-                message=message,
-                from_email=EmailService._get_from_email(),
-                recipient_list=[user.email],
-                fail_silently=False,
+
+            subject = "Verify Your Email - Flirts"
+            text_message = (
+                f"Hi {user.username}, your Flirts verification code is {otp}."
             )
+
+            html_body = f"""
+            <html>
+            <body style="font-family: Arial, sans-serif; background: #f9fafb; padding: 30px;">
+              <div style="max-width: 500px; margin: auto; background: #fff; border-radius: 10px; box-shadow: 0 3px 8px rgba(0,0,0,0.1); overflow: hidden;">
+                <div style="background-color: {EmailService.BRAND_COLOR}; color: white; padding: 18px;">
+                  <h2 style="margin:0;">Flirts Email Verification</h2>
+                </div>
+                <div style="padding: 24px; color: #333;">
+                  <p>Hi <strong>{user.username}</strong>,</p>
+                  <p>Welcome to <b>Flirts</b> 🎉<br>
+                  Use the code below to verify your email address:</p>
+                  <div style="text-align:center; font-size:30px; color:{EmailService.BRAND_COLOR}; font-weight:bold; letter-spacing:4px;">
+                    {otp}
+                  </div>
+                  <p>This code expires in <strong>5 minutes</strong>.</p>
+                  <p style="font-size:13px; color:#888;">If you didn't sign up, you can ignore this email.</p>
+                </div>
+                <div style="background:#f3f4f6; text-align:center; padding:12px; font-size:12px; color:#777;">
+                  © {timezone.now().year} Flirts — All rights reserved.
+                </div>
+              </div>
+            </body>
+            </html>
+            """
+
+            EmailService._send_html_email(subject, user.email, text_message, html_body)
+            logger.info(f"Verification email sent successfully to {user.email}")
             return True
+
         except Exception as e:
-            print(f"Failed to send verification email: {e}")
+            logger.error(f"Failed to send verification email: {e}", exc_info=True)
+            EmailVerification.objects.filter(user=user).delete()
             return False
 
+    # ------------------------------------------------------------
+    # 🔸 Password Reset Email
+    # ------------------------------------------------------------
     @staticmethod
     def send_password_reset_email(user: User, reset_url: str) -> bool:
-        """Send password reset email."""
+        """Send a professional password reset email."""
         try:
-            message = (
-                "You requested to reset your password on Flirts.\n\n"
-                f"Click the following link to reset your password: {reset_url}\n"
-                "This link will expire in 1 hour.\n\n"
-                "If you did not request this password reset, please ignore this email."
-            )
-            send_mail(
-                subject="Reset Your Password - Flirts",
-                message=message,
-                from_email=EmailService._get_from_email(),
-                recipient_list=[user.email],
-                fail_silently=False,
-            )
+            subject = "Reset Your Password - Flirts"
+            text_message = f"Reset your Flirts password using this link: {reset_url}"
+
+            html_body = f"""
+            <html>
+            <body style="font-family: Arial, sans-serif; background: #f9fafb; padding: 30px;">
+              <div style="max-width: 500px; margin:auto; background:white; border-radius:10px; box-shadow:0 2px 8px rgba(0,0,0,0.1); overflow:hidden;">
+                <div style="background-color:{EmailService.BRAND_COLOR}; color:white; padding:18px;">
+                  <h2 style="margin:0;">Password Reset Request</h2>
+                </div>
+                <div style="padding:24px; color:#333;">
+                  <p>Hi <strong>{user.username}</strong>,</p>
+                  <p>We received a request to reset your password for your <b>Flirts</b> account.</p>
+                  <p style="text-align:center; margin:30px 0;">
+                    <a href="{reset_url}" style="background:{EmailService.BRAND_COLOR}; color:white; padding:12px 20px; text-decoration:none; border-radius:6px;">Reset Password</a>
+                  </p>
+                  <p>If you didn’t request this, you can safely ignore this email.</p>
+                </div>
+                <div style="background:#f3f4f6; text-align:center; padding:12px; font-size:12px; color:#777;">
+                  © {timezone.now().year} Flirts — All rights reserved.
+                </div>
+              </div>
+            </body>
+            </html>
+            """
+
+            EmailService._send_html_email(subject, user.email, text_message, html_body)
             return True
         except Exception as e:
-            print(f"Failed to send password reset email: {e}")
+            logging.error(f"Failed to send password reset email: {e}", exc_info=True)
             return False
 
+    # ------------------------------------------------------------
+    # 🔸 Match Notification Email
+    # ------------------------------------------------------------
     @staticmethod
     def send_match_notification(user1: User, user2: User) -> bool:
-        """Send match notification email to both users."""
+        """Send a professional match notification email to both users."""
         try:
-            message_template = (
-                "Congratulations! You and {other_username} liked each other.\n\n"
-                "Start your conversation now on Flirts!"
-            )
+            subject = "It’s a Match! 💕"
             for user, other_user in [(user1, user2), (user2, user1)]:
-                send_mail(
-                    subject="It's a Match! 💕",
-                    message=message_template.format(other_username=other_user.username),
-                    from_email=EmailService._get_from_email(),
-                    recipient_list=[user.email],
-                    fail_silently=True,
+                text_message = f"Hey {user.username}, you and {other_user.username} just matched on Flirts!"
+
+                html_body = f"""
+                <html>
+                <body style="font-family: Arial, sans-serif; background: #f9fafb; padding: 30px;">
+                  <div style="max-width: 500px; margin:auto; background:white; border-radius:10px; box-shadow:0 2px 8px rgba(0,0,0,0.1); overflow:hidden;">
+                    <div style="background-color:{EmailService.BRAND_COLOR}; color:white; padding:18px;">
+                      <h2 style="margin:0;">It’s a Match! 💕</h2>
+                    </div>
+                    <div style="padding:24px; color:#333;">
+                      <p>Hey <strong>{user.username}</strong>,</p>
+                      <p>You and <strong>{other_user.username}</strong> liked each other on <b>Flirts</b>! 🎉</p>
+                      <p style="text-align:center; margin:30px 0;">
+                        <a href="https://flirts.app/session" style="background:{EmailService.BRAND_COLOR}; color:white; padding:12px 20px; text-decoration:none; border-radius:6px;">Start Chatting</a>
+                      </p>
+                      <p style="font-size:13px; color:#888;">Don’t keep them waiting 😉</p>
+                    </div>
+                    <div style="background:#f3f4f6; text-align:center; padding:12px; font-size:12px; color:#777;">
+                      © {timezone.now().year} Flirts — All rights reserved.
+                    </div>
+                  </div>
+                </body>
+                </html>
+                """
+                EmailService._send_html_email(
+                    subject, user.email, text_message, html_body
                 )
             return True
         except Exception as e:
-            print(f"Match notification failed: {e}")
+            logging.error(f"Match notification failed: {e}", exc_info=True)
             return False
 
 

@@ -58,7 +58,29 @@ class AuthenticationAPIView(APIView):
         serializer = UserRegistrationSerializer(data=request.data)
         if serializer.is_valid():
             try:
-                user = serializer.save()
+                # Create user but don't save yet
+                user = serializer.create(serializer.validated_data)
+
+                # Try to send verification email first
+                try:
+                    EmailService.send_verification_email(user)
+                except Exception as email_exc:
+                    # Log the specific email error
+                    logger.error(
+                        "Failed to send verification email: %s",
+                        str(email_exc),
+                        exc_info=True,
+                    )
+                    return Response(
+                        {
+                            "error": "We couldn't send the verification email. Please try again later."
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+                # If email sent successfully, save the user
+                user.save()
+
                 return Response(
                     {
                         "success": True,
@@ -71,7 +93,7 @@ class AuthenticationAPIView(APIView):
                 logger.warning("Registration blocked: %s", exc)
                 return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
             except Exception as exc:
-                logger.error("Registration failed: %s", exc)
+                logger.error("Registration failed: %s", exc, exc_info=True)
                 return Response(
                     {"error": "Registration failed. Please try again."},
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR,
