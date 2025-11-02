@@ -284,7 +284,10 @@ class PaymentService:
     # ----------------------------
     @staticmethod
     def create_subscription(
-        user: User, tier_id: int, payment_method_id: str, billing_cycle: str
+        user: User,
+        tier_id: int,
+        payment_method_id: str | None,
+        billing_cycle: str,
     ):
         """Create or renew a premium subscription and initialize payment."""
         tier = PremiumTier.objects.get(id=tier_id)
@@ -294,7 +297,7 @@ class PaymentService:
             # Initialize Paystack transaction
             # Get the payment method type from the payment_method_id
             payment_method = (
-                payment_method_id.split(":")[0] if payment_method_id else None
+                payment_method_id.split(":")[0] if payment_method_id else "paystack"
             )
 
             # Initialize payment with Paystack
@@ -331,7 +334,7 @@ class PaymentService:
             Payment.objects.create(
                 user=user,
                 amount=amount,
-                payment_method=payment_method_id.split(":")[0],
+                payment_method=payment_method,
                 payment_type="subscription",
                 status="initiated",
                 paystack_reference=payment_data["reference"],
@@ -348,6 +351,8 @@ class PaymentService:
                 "authorization_url": payment_data["authorization_url"],
                 "reference": payment_data["reference"],
                 "subscription_id": subscription.id,
+                "amount": amount,
+                "amount_kobo": int(amount * 100),
             }
 
         except Exception as e:

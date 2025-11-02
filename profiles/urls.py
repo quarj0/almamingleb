@@ -3,6 +3,7 @@ from django.urls import path
 from profiles.views import (
     ProfileGalleryItemView,
     ProfileGalleryView,
+    ProfileVerificationRequestView,
     UserPreferencesAPIView,
     UserProfileViewSet,
 )
@@ -55,6 +56,11 @@ urlpatterns = [
         name="profile-stats",
     ),
     path("preferences/", UserPreferencesAPIView.as_view(), name="preferences"),
+    path(
+        "verification/request/",
+        ProfileVerificationRequestView.as_view(),
+        name="profile-verification-request",
+    ),
     path("gallery/", ProfileGalleryView.as_view(), name="profile-gallery"),
     path(
         "gallery/<int:photo_id>/",

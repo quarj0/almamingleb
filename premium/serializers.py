@@ -38,7 +38,9 @@ class SubscriptionCreateSerializer(serializers.Serializer):
     billing_cycle = serializers.ChoiceField(
         choices=[("monthly", "Monthly"), ("annual", "Annual")]
     )
-    payment_method_id = serializers.CharField()
+    payment_method_id = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, default=None
+    )
 
     def validate_tier_id(self, value):
         try:

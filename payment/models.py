@@ -129,6 +129,8 @@ class Payment(models.Model):
         ("airteltigo_money", "AirtelTigo Money"),
         ("card", "Credit/Debit Card"),
         ("bank_transfer", "Bank Transfer"),
+        ("paystack_inline", "Paystack Inline"),
+        ("paystack", "Paystack Checkout"),
     ]
 
     PAYMENT_TYPE_CHOICES = [

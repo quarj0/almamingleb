@@ -5,7 +5,7 @@ from rest_framework.views import APIView
 
 from common.services import PaymentService, ProfileService
 from common.utils import CacheManager
-from payment.models import PremiumTier
+from payment.models import PremiumSubscription, PremiumTier
 from premium.serializers import (
     PremiumSubscriptionSerializer,
     PremiumTierSerializer,
@@ -71,19 +71,30 @@ class PremiumAPIView(APIView):
         serializer = SubscriptionCreateSerializer(data=request.data)
         if serializer.is_valid():
             try:
-                subscription = PaymentService.create_subscription(
+                subscription_data = PaymentService.create_subscription(
                     user=request.user,
                     tier_id=serializer.validated_data["tier_id"],
                     payment_method_id=serializer.validated_data["payment_method_id"],
                     billing_cycle=serializer.validated_data["billing_cycle"],
                 )
 
+                subscription = PremiumSubscription.objects.get(
+                    id=subscription_data["subscription_id"]
+                )
                 response_serializer = PremiumSubscriptionSerializer(subscription)
                 CacheManager.invalidate_cache("premium", request.user.id)
                 return Response(
                     {
                         "success": True,
                         "message": "Subscription created successfully!",
+                        "checkout": {
+                            "authorization_url": subscription_data[
+                                "authorization_url"
+                            ],
+                            "reference": subscription_data["reference"],
+                            "amount": subscription_data.get("amount"),
+                            "amount_kobo": subscription_data.get("amount_kobo"),
+                        },
                         "subscription": response_serializer.data,
                     },
                     status=status.HTTP_201_CREATED,

@@ -69,6 +69,8 @@ class SafetyCheckIn(models.Model):
     user = models.ForeignKey(
         User, on_delete=models.CASCADE, related_name="safety_checkins"
     )
+    contact_name = models.CharField(max_length=120, blank=True)
+    contact_phone = models.CharField(max_length=32, blank=True)
     status = models.CharField(
         max_length=20, choices=STATUS_CHOICES, default="scheduled"
     )

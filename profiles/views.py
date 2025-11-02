@@ -13,10 +13,11 @@ from common.services import MatchingService, SwipeService
 from common.pagination import StandardResultsSetPagination
 from common.utils import CacheManager
 from matchmaking.models import Match, UserPreferences
-from profiles.models import Photo, UserProfile, UserProfileViewers
+from profiles.models import Photo, ProfileVerificationRequest, UserProfile, UserProfileViewers
 from profiles.serializers import (
     BasicUserSerializer,
     DiscoverySerializer,
+    ProfileVerificationRequestSerializer,
     UserPreferencesSerializer,
     UserProfileSerializer,
     UserProfileUpdateSerializer,
@@ -244,6 +245,42 @@ class UserPreferencesAPIView(APIView):
             CacheManager.set_cache(cache_key, serializer.data, timeout=600)
             return Response(
                 {"success": True, "message": "Preferences updated successfully"}
+            )
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class ProfileVerificationRequestView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        latest = ProfileVerificationRequest.objects.filter(user=request.user).first()
+        if not latest:
+            return Response({"status": "not_submitted"})
+        serializer = ProfileVerificationRequestSerializer(
+            latest, context={"request": request}
+        )
+        return Response(serializer.data)
+
+    def post(self, request):
+        serializer = ProfileVerificationRequestSerializer(
+            data=request.data, context={"request": request}
+        )
+        if serializer.is_valid():
+            ProfileVerificationRequest.objects.filter(
+                user=request.user, status="pending"
+            ).update(status="rejected", notes="Superseded by new submission")
+
+            verification_request = serializer.save()
+            CacheManager.invalidate_cache("preferences", request.user.id)
+            return Response(
+                {
+                    "success": True,
+                    "message": "Verification submitted successfully.",
+                    "request": ProfileVerificationRequestSerializer(
+                        verification_request, context={"request": request}
+                    ).data,
+                },
+                status=status.HTTP_201_CREATED,
             )
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 

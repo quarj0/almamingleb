@@ -342,6 +342,35 @@ class Photo(models.Model):
         return f"{self.user.username} - Photo {self.order}"
 
 
+class ProfileVerificationRequest(models.Model):
+    STATUS_CHOICES = [
+        ("pending", "Pending"),
+        ("approved", "Approved"),
+        ("rejected", "Rejected"),
+    ]
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="verification_requests"
+    )
+    university_email = models.EmailField()
+    student_id = models.CharField(max_length=120)
+    attachment = models.FileField(
+        upload_to="verification_uploads/", null=True, blank=True
+    )
+    status = models.CharField(
+        max_length=20, choices=STATUS_CHOICES, default="pending"
+    )
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Verification request for {self.user.username} ({self.status})"
+
+
 class Interest(models.Model):
     name = models.CharField(max_length=50, unique=True)
     category = models.CharField(max_length=50)

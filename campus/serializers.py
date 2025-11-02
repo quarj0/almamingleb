@@ -90,6 +90,8 @@ class SafetyCheckInSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "user",
+            "contact_name",
+            "contact_phone",
             "status",
             "scheduled_time",
             "location",

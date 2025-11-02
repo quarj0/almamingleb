@@ -6,7 +6,13 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from matchmaking.models import UserPreferences
-from profiles.models import ProfileBoost, UserProfile, UserProfileViewers, Photo
+from profiles.models import (
+    Photo,
+    ProfileBoost,
+    ProfileVerificationRequest,
+    UserProfile,
+    UserProfileViewers,
+)
 
 User = get_user_model()
 
@@ -252,3 +258,24 @@ class UserPreferencesSerializer(serializers.ModelSerializer):
         model = UserPreferences
         fields = "__all__"
         read_only_fields = ["user"]
+
+
+class ProfileVerificationRequestSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ProfileVerificationRequest
+        fields = [
+            "id",
+            "university_email",
+            "student_id",
+            "attachment",
+            "status",
+            "notes",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = ["id", "status", "notes", "created_at", "updated_at"]
+
+    def create(self, validated_data):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        return ProfileVerificationRequest.objects.create(user=user, **validated_data)
