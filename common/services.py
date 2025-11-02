@@ -360,6 +360,54 @@ class PaymentService:
             raise Exception(f"Subscription creation failed: {str(e)}")
 
     @staticmethod
+    def cancel_subscription(user: User) -> bool: 
+        """Cancel an active premium subscription and disable auto-renew."""
+
+        subscription = getattr(user, "premium_subscription", None)
+        if not subscription:
+            return False
+
+        updated_fields = []
+
+        if subscription.status != "cancelled":
+            subscription.status = "cancelled"
+            updated_fields.append("status")
+
+        if subscription.auto_renew:
+            subscription.auto_renew = False
+            updated_fields.append("auto_renew")
+
+        subscription.next_billing_date = None
+        updated_fields.append("next_billing_date")
+
+        # End access immediately
+        subscription.end_date = timezone.now()
+        updated_fields.append("end_date")
+
+        subscription.save(update_fields=updated_fields)
+
+        Payment.objects.filter(
+            subscription=subscription,
+            status__in=["initiated", "pending", "completed"],
+        ).update(status="cancelled")
+
+        profile = getattr(user, "profile", None)
+        if profile and getattr(profile, "is_premium", False):
+            profile.is_premium = False
+            profile.save(update_fields=["is_premium"])
+
+        NotificationService.create_notification(
+            user=user,
+            type="premium_expired",
+            title="Subscription cancelled",
+            message="Premium benefits have been turned off.",
+            data={"subscription_id": subscription.id},
+        )
+
+        logger.info("Premium subscription cancelled for user %s", user.id)
+        return True
+
+    @staticmethod
     def activate_premium_features(user: User):
         """Grant premium privileges after successful payment verification."""
         profile = user.profile

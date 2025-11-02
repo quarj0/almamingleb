@@ -44,10 +44,10 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
     "authentication",
-    "profiles",
+    "profiles.apps.ProfilesConfig",
     "matchmaking",
     "messaging",
-    "notifications",
+    "notifications.apps.NotificationsConfig",
     "premium",
     "payment",
     "campus",
@@ -161,7 +161,6 @@ cloudinary.config(
     secure=True,
 )
 
-DEFAULT_FILE_STORAGE = "cloudinary_storage.storage.MediaCloudinaryStorage"
 CLOUDINARY_STORAGE = {
     "CLOUD_NAME": config("CLOUDINARY_CLOUD_NAME"),
     "API_KEY": config("CLOUDINARY_API_KEY"),

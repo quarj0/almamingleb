@@ -8,7 +8,7 @@ User = get_user_model()
 class Event(models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField()
-    category = models.CharField(max_length=50)  # social, tech, wellness, etc.
+    category = models.CharField(max_length=50) 
     location = models.CharField(max_length=200)
     start_time = models.DateTimeField()
     tags = models.JSONField(default=list)

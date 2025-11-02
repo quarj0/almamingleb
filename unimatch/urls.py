@@ -1,11 +1,11 @@
 from django.urls import include, path
+from django.contrib import admin
 
 from profiles.views import UserPreferencesAPIView
 
 
 urlpatterns = [
-    # Campus features (events, study sessions, check-ins)
-    # Developer tooling (Browsable API login/logout)
+    path("admin/", admin.site.urls),
     path("", include("rest_framework.urls", namespace="rest_framework")),
     # Core API namespaces
     path("auth/", include("authentication.urls")),

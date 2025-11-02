@@ -1,3 +1,4 @@
+from os import name
 from django.contrib.auth import get_user_model
 from django.db import models
 
@@ -98,12 +99,22 @@ class UserPreferences(models.Model):
 
 
 class SwipeHistory(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="swipes")
-    swiped_user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="swiped_by_users"
+    """Keep track of how a user interacted with another profile."""
+
+    ACTION_CHOICES = [
+        ("like", "Like"),
+        ("pass", "Pass"),
+        ("super_like", "Super Like"),
+    ]
+
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="swipe_history"
     )
-    direction = models.CharField(max_length=10)  # 'left' or 'right'
-    created_at = models.DateTimeField(auto_now_add=True)
+    swiped_user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="swiped_by"
+    )
+    action = models.CharField(max_length=15, choices=ACTION_CHOICES)
+    timestamp = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         db_table = "accounts_swipehistory"
@@ -111,7 +122,7 @@ class SwipeHistory(models.Model):
         unique_together = ("user", "swiped_user")
 
     def __str__(self):
-        return f"{self.user.username} swiped {self.direction} on {self.swiped_user.username}"
+        return f"{self.user.username} {self.action} {self.swiped_user.username}"
 
 
 class AdvancedFilter(models.Model):
@@ -133,7 +144,7 @@ class AdvancedFilter(models.Model):
     same_year = models.BooleanField(default=False)
 
     # Location preferences
-    max_distance = models.IntegerField(default=50)  # in kilometers
+    max_distance = models.IntegerField(default=200)  # in kilometers
     location_required = models.BooleanField(default=False)
 
     # Interest preferences
@@ -158,13 +169,16 @@ class FilterMatch(models.Model):
     """Track matches from advanced filters"""
 
     filter = models.ForeignKey(
-        AdvancedFilter, on_delete=models.CASCADE, related_name="matches"
+        AdvancedFilter,
+        on_delete=models.CASCADE,
+        related_name="matches",
+        default=None,
     )
     user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="filter_matches"
+        User, on_delete=models.CASCADE, related_name="filter_matches", default=None
     )
     matched_user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="matched_in_filters"
+        User, on_delete=models.CASCADE, related_name="matched_in_filters", default=None
     )
     score = models.FloatField()  # Match score percentage
     matched_criteria = models.JSONField()  # List of matched filter criteria
@@ -176,26 +190,3 @@ class FilterMatch(models.Model):
 
     def __str__(self):
         return f"Match: {self.user.username} -> {self.matched_user.username} ({self.score}%)"
-
-    ACTION_CHOICES = [
-        ("like", "Like"),
-        ("pass", "Pass"),
-        ("super_like", "Super Like"),
-    ]
-
-    user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="swipe_history"
-    )
-    swiped_user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="swiped_by"
-    )
-    action = models.CharField(max_length=15, choices=ACTION_CHOICES)
-    timestamp = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        db_table = "accounts_swipehistory"
-        managed = False
-        unique_together = ("user", "swiped_user")
-
-    def __str__(self):
-        return f"{self.user.username} {self.action} {self.swiped_user.username}"
