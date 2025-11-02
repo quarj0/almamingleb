@@ -1,11 +1,9 @@
 from datetime import date, timedelta
 
-from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 from cloudinary.models import CloudinaryField
-
-User = get_user_model()
 
 
 class ProfileTheme(models.Model):
@@ -16,7 +14,7 @@ class ProfileTheme(models.Model):
     description = models.TextField(blank=True)
 
     # Theme colors
-    primary_color = models.CharField(max_length=7)  # Hex color code
+    primary_color = models.CharField(max_length=7)  
     secondary_color = models.CharField(max_length=7)
     accent_color = models.CharField(max_length=7)
     background_color = models.CharField(max_length=7)
@@ -44,10 +42,10 @@ class ProfileTheme(models.Model):
 
 
 class UserTheme(models.Model):
-    """User's selected theme"""
+    """settings.AUTH_USER_MODEL's selected theme"""
 
     user = models.OneToOneField(
-        User, on_delete=models.CASCADE, related_name="user_theme"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="user_theme"
     )
     theme = models.ForeignKey(ProfileTheme, on_delete=models.SET_NULL, null=True)
 
@@ -205,10 +203,12 @@ basic_information_choices = {
 
 class UserProfileViewers(models.Model):
     viewer = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="viewed_profiles"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="viewed_profiles",
     )
     viewed_user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="viewed_by"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="viewed_by"
     )
     timestamp = models.DateTimeField(auto_now_add=True)
     is_incognito = models.BooleanField(default=False)
@@ -224,7 +224,9 @@ class UserProfileViewers(models.Model):
 
 class ProfileBoost(models.Model):
     user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="profile_boosts"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="profile_boosts",
     )
     start_time = models.DateTimeField(auto_now_add=True)
     end_time = models.DateTimeField()
@@ -247,7 +249,9 @@ class ProfileBoost(models.Model):
 
 
 class UserProfile(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profile"
+    )
     email = models.EmailField(max_length=255, unique=True, null=True, blank=True)
     university = models.CharField(max_length=255, choices=university_choices)
     gender = models.CharField(max_length=50, null=True)
@@ -307,7 +311,9 @@ class UserProfile(models.Model):
 
 
 class UserLocation(models.Model):
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="location")
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="location"
+    )
     latitude = models.DecimalField(
         max_digits=9, decimal_places=6, null=True, blank=True
     )
@@ -327,7 +333,9 @@ class UserLocation(models.Model):
 
 
 class Photo(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="photos")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="photos"
+    )
     image = models.ImageField(upload_to="user_photos/")
     is_profile_picture = models.BooleanField(default=False)
     order = models.PositiveIntegerField(default=0)
@@ -350,16 +358,16 @@ class ProfileVerificationRequest(models.Model):
     ]
 
     user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="verification_requests"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="verification_requests",
     )
     university_email = models.EmailField()
     student_id = models.CharField(max_length=120)
     attachment = models.FileField(
         upload_to="verification_uploads/", null=True, blank=True
     )
-    status = models.CharField(
-        max_length=20, choices=STATUS_CHOICES, default="pending"
-    )
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="pending")
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -385,7 +393,9 @@ class Interest(models.Model):
 
 
 class UserInterest(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="interests")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="interests"
+    )
     interest = models.ForeignKey(Interest, on_delete=models.CASCADE)
     added_at = models.DateTimeField(auto_now_add=True)
 
@@ -406,10 +416,12 @@ class Report(models.Model):
     ]
 
     reporter = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="reports_made"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reports_made"
     )
     reported_user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="reports_received"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="reports_received",
     )
     reason = models.CharField(max_length=50, choices=REPORT_REASONS)
     description = models.TextField(blank=True)
@@ -427,10 +439,10 @@ class Report(models.Model):
 
 class BlockedUser(models.Model):
     blocker = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="blocked_users"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="blocked_users"
     )
     blocked_user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="blocked_by"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="blocked_by"
     )
     created_at = models.DateTimeField(auto_now_add=True)
 

@@ -1,15 +1,15 @@
 from datetime import timedelta
 
-from django.contrib.auth import get_user_model
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
-
-User = get_user_model()
 
 
 class EmailVerification(models.Model):
     user = models.OneToOneField(
-        User, on_delete=models.CASCADE, related_name="email_verification"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="email_verification",
     )
     otp = models.CharField(max_length=6, blank=True, null=True)
     is_verified = models.BooleanField(default=False)

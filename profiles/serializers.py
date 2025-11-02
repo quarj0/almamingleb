@@ -1,3 +1,4 @@
+from curses.ascii import US
 import random
 from datetime import timedelta
 

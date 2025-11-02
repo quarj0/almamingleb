@@ -1,14 +1,12 @@
 from django.db import models
-from django.contrib.auth import get_user_model
+
 from django.utils.timezone import now
 
-User = get_user_model()
-
-
+from django.conf import settings
 class Event(models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField()
-    category = models.CharField(max_length=50) 
+    category = models.CharField(max_length=50)
     location = models.CharField(max_length=200)
     start_time = models.DateTimeField()
     tags = models.JSONField(default=list)
@@ -16,7 +14,7 @@ class Event(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     attendees = models.ManyToManyField(
-        User, related_name="attending_events", blank=True
+        settings.AUTH_USER_MODEL, related_name="attending_events", blank=True
     )
 
     class Meta:
@@ -42,10 +40,12 @@ class StudySession(models.Model):
     max_size = models.PositiveIntegerField()
 
     host = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="hosted_study_sessions"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="hosted_study_sessions",
     )
     attendees = models.ManyToManyField(
-        User, related_name="attending_study_sessions", blank=True
+        settings.AUTH_USER_MODEL, related_name="attending_study_sessions", blank=True
     )
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -67,7 +67,9 @@ class SafetyCheckIn(models.Model):
     ]
 
     user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="safety_checkins"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="safety_checkins",
     )
     contact_name = models.CharField(max_length=120, blank=True)
     contact_phone = models.CharField(max_length=32, blank=True)

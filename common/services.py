@@ -1,7 +1,7 @@
 import logging
 from datetime import timedelta
 from django.conf import settings
-from django.contrib.auth import get_user_model
+
 from django.utils import timezone
 from matchmaking.models import Like, Match, SwipeHistory, UserPreferences
 from messaging.models import Message
@@ -16,7 +16,7 @@ from profiles.models import (
 )
 
 logger = logging.getLogger(__name__)
-User = get_user_model()
+
 
 from typing import List, Optional, Dict, Any
 import math, random, string, smtplib, logging, ssl, json, requests
@@ -360,7 +360,7 @@ class PaymentService:
             raise Exception(f"Subscription creation failed: {str(e)}")
 
     @staticmethod
-    def cancel_subscription(user: User) -> bool: 
+    def cancel_subscription(user: User) -> bool:
         """Cancel an active premium subscription and disable auto-renew."""
 
         subscription = getattr(user, "premium_subscription", None)

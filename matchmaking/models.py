@@ -1,14 +1,13 @@
-from os import name
-from django.contrib.auth import get_user_model
+
 from django.db import models
-
-User = get_user_model()
-
+from django.conf import settings
 
 class Favorite(models.Model):
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="favorites")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="favorites"
+    )
     favorite_user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="favorited_by"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="favorited_by"
     )
     timestamp = models.DateTimeField(auto_now_add=True)
 
@@ -28,10 +27,12 @@ class Like(models.Model):
     ]
 
     liker = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="given_likes"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="given_likes"
     )
     liked_user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="received_likes"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="received_likes",
     )
     like_type = models.CharField(max_length=10, choices=LIKE_TYPES, default="regular")
     is_match = models.BooleanField(default=False)
@@ -49,10 +50,14 @@ class Like(models.Model):
 
 class Match(models.Model):
     user1 = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="matches_as_user1"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="matches_as_user1",
     )
     user2 = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="matches_as_user2"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="matches_as_user2",
     )
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -74,7 +79,7 @@ class UserPreferences(models.Model):
     ]
 
     user = models.OneToOneField(
-        User, on_delete=models.CASCADE, related_name="preferences"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="preferences"
     )
     interested_in = models.CharField(
         max_length=10, choices=GENDER_PREFERENCES, default="both"
@@ -108,10 +113,10 @@ class SwipeHistory(models.Model):
     ]
 
     user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="swipe_history"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="swipe_history"
     )
     swiped_user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="swiped_by"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="swiped_by"
     )
     action = models.CharField(max_length=15, choices=ACTION_CHOICES)
     timestamp = models.DateTimeField(auto_now_add=True)
@@ -126,10 +131,12 @@ class SwipeHistory(models.Model):
 
 
 class AdvancedFilter(models.Model):
-    """User's saved advanced filters for matchmaking"""
+    """settings.AUTH_USER_MODEL's saved advanced filters for matchmaking"""
 
     user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="advanced_filters"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="advanced_filters",
     )
     name = models.CharField(max_length=50)
     is_active = models.BooleanField(default=True)
@@ -175,10 +182,16 @@ class FilterMatch(models.Model):
         default=None,
     )
     user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="filter_matches", default=None
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="filter_matches",
+        default=None,
     )
     matched_user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="matched_in_filters", default=None
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="matched_in_filters",
+        default=None,
     )
     score = models.FloatField()  # Match score percentage
     matched_criteria = models.JSONField()  # List of matched filter criteria

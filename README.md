@@ -11,7 +11,7 @@ Flirts is a university connection-like website designed to connect students with
   - Secure registration and login using authentication system.
   - Email verification and password reset functionalities.
 
-- **User Profiles**:
+- **settings.AUTH_USER_MODEL Profiles**:
 
   - Detailed user profiles with information such as age, university, program, interests, etc.
   - Profile pictures and bio sections.
@@ -134,7 +134,7 @@ This document outlines the API endpoints available in the Flirts project.
 
 ## Endpoints
 
-### 1. User Registration
+### 1. settings.AUTH_USER_MODEL Registration
 
 - **Endpoint:** `account/register/`
 - **Method:** POST
@@ -150,7 +150,7 @@ This document outlines the API endpoints available in the Flirts project.
 - **View Class:** `VerifyEmailView`
 - **Usage:** Send a POST request with OTP to verify the user's email.
 
-### 3. User Login
+### 3. settings.AUTH_USER_MODEL Login
 
 - **Endpoint:** `account/login/`
 - **Method:** POST
@@ -182,7 +182,7 @@ This document outlines the API endpoints available in the Flirts project.
 - **View Class:** `CustomChangePasswordView`
 - **Usage:** Send a PUT request with current password, new password, and confirmation.
 
-### 7. View User Profile
+### 7. View settings.AUTH_USER_MODEL Profile
 
 - **Endpoint:** `account/view/profile`
 - **Method:** GET

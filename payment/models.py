@@ -1,9 +1,8 @@
 from django.db import models
-from django.contrib.auth.models import User
 from django.utils import timezone
 from datetime import timedelta, datetime
 import uuid
-
+from django.conf import settings
 
 class PremiumTier(models.Model):
     """Premium subscription tiers"""
@@ -37,7 +36,7 @@ class PremiumTier(models.Model):
 
 
 class PremiumSubscription(models.Model):
-    """User premium subscriptions"""
+    """settings.AUTH_USER_MODEL premium subscriptions"""
 
     BILLING_CHOICES = [
         ("monthly", "Monthly"),
@@ -53,7 +52,7 @@ class PremiumSubscription(models.Model):
     ]
 
     user = models.OneToOneField(
-        User, on_delete=models.CASCADE, related_name="premium_subscription"
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="premium_subscription"
     )
     tier = models.ForeignKey(PremiumTier, on_delete=models.CASCADE)
     billing_cycle = models.CharField(max_length=10, choices=BILLING_CHOICES)
@@ -142,7 +141,7 @@ class Payment(models.Model):
         ("extra_photos", "Extra Photo Slots"),
     ]
 
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="payments")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="payments")
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     currency = models.CharField(max_length=3, default="GHS")
     reference = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
@@ -279,7 +278,7 @@ class OneTimePurchase(models.Model):
         ("spotlight", "Spotlight Feature"),
     ]
 
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="purchases")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="purchases")
     purchase_type = models.CharField(max_length=50, choices=PURCHASE_TYPES)
     amount = models.DecimalField(max_digits=8, decimal_places=2)
     quantity = models.IntegerField(default=1)
