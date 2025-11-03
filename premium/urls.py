@@ -11,6 +11,12 @@ urlpatterns = [
         name="premium-subscribe",
     ),
     path(
+        "confirm/",
+        PremiumAPIView.as_view(),
+        {"action": "confirm"},
+        name="premium-confirm",
+    ),
+    path(
         "cancel/",
         PremiumAPIView.as_view(),
         {"action": "cancel"},

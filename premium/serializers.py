@@ -13,11 +13,11 @@ FEATURE_LABELS = {
     "read_receipts": "Read receipts",
     "profile_themes": "Exclusive profile themes",
     "incognito_mode": "Incognito browsing",
+    "super_likes": "Super likes",
+    "monthly_boosts": "Profile boosts",
 }
 
-QUANTITY_FEATURES = {
-    "monthly_boosts": ("monthly profile boost", "monthly profile boosts"),
-}
+CYCLE_ORDER = ("monthly", "annual")
 
 
 class PremiumTierSerializer(serializers.ModelSerializer):
@@ -42,67 +42,136 @@ class PremiumTierSerializer(serializers.ModelSerializer):
         ]
 
     def get_display_features(self, obj):
-        raw_features = obj.features or []
+        features = obj.features
 
+        if not isinstance(features, dict):
+            return self._fallback_features(features)
+
+        display = []
+
+        # Boolean highlights
+        for key in (
+            "see_likes",
+            "advanced_filters",
+            "priority_matching",
+            "read_receipts",
+            "profile_themes",
+            "incognito_mode",
+        ):
+            formatted = self._format_boolean_feature(key, features.get(key))
+            if formatted:
+                display.append(formatted)
+
+        unlimited_note = self._format_unlimited_swipes(features.get("unlimited_swipes"))
+        if unlimited_note:
+            display.append(unlimited_note)
+
+        daily_swipes = self._format_cycle_metric(
+            "daily_swipe_cap", features.get("daily_swipe_cap"), suffix=" swipes/day"
+        )
+        if daily_swipes:
+            display.append(daily_swipes)
+
+        boosts = self._format_cycle_metric(
+            "monthly_boosts", features.get("monthly_boosts"), label="Profile boosts"
+        )
+        if boosts:
+            display.append(boosts)
+
+        super_likes = self._format_cycle_metric(
+            "super_likes", features.get("super_likes"), label="Super likes"
+        )
+        if super_likes:
+            display.append(super_likes)
+
+        return display
+
+    def _fallback_features(self, raw_features):
         if isinstance(raw_features, list):
-            return [self._stringify_feature(value) for value in raw_features if value]
-
-        if isinstance(raw_features, dict):
-            formatted = []
-            for key, value in raw_features.items():
-                candidate = self._format_from_mapping(key, value)
-                if candidate:
-                    formatted.append(candidate)
-            return formatted
-
+            return [str(item) for item in raw_features if item]
         if isinstance(raw_features, str):
             return [raw_features]
-
+        if raw_features:
+            return [str(raw_features)]
         return []
 
-    def _format_from_mapping(self, key, value):
+    def _format_boolean_feature(self, key, value):
+        label = FEATURE_LABELS.get(key, key.replace("_", " ").title())
+        if isinstance(value, dict):
+            active_cycles = [
+                cycle.capitalize()
+                for cycle in CYCLE_ORDER
+                if value.get(cycle) is True
+            ]
+            if not active_cycles:
+                return None
+            return f"{label} ({', '.join(active_cycles)})" if len(
+                active_cycles
+            ) < len(CYCLE_ORDER) else label
+        if value:
+            return label
+        return None
+
+    def _format_unlimited_swipes(self, value):
+        if value is None:
+            return None
+
+        if isinstance(value, dict):
+            cycles = [
+                cycle.capitalize()
+                for cycle in CYCLE_ORDER
+                if value.get(cycle) is True
+            ]
+            if not cycles:
+                return None
+            if len(cycles) == len(CYCLE_ORDER):
+                return FEATURE_LABELS["unlimited_swipes"]
+            return f"{FEATURE_LABELS['unlimited_swipes']} ({', '.join(cycles)})"
+
+        if value is True:
+            return FEATURE_LABELS["unlimited_swipes"]
+        return None
+
+    def _format_cycle_metric(self, key, value, *, label=None, suffix=""):
         if value in (None, "", False, 0):
             return None
 
-        label = FEATURE_LABELS.get(key) or key.replace("_", " ").strip().capitalize()
+        label = label or FEATURE_LABELS.get(key, key.replace("_", " ").title())
+        cycle_values = self._normalise_cycle_dict(value)
+        parts = []
 
-        if key in QUANTITY_FEATURES and isinstance(value, (int, float)):
-            if value <= 0:
-                return None
-            singular, plural = QUANTITY_FEATURES[key]
-            unit_label = singular if int(value) == 1 else plural
-            value_int = int(value) if float(value).is_integer() else value
-            return f"{value_int} {unit_label}"
+        for cycle in CYCLE_ORDER:
+            if cycle not in cycle_values:
+                continue
+            cycle_value = cycle_values[cycle]
 
-        if isinstance(value, bool):
-            return label if value else None
+            if cycle_value is None:
+                if key == "daily_swipe_cap":
+                    parts.append(f"{cycle.capitalize()}: Unlimited")
+                continue
 
-        if isinstance(value, (int, float)):
-            value_int = int(value) if float(value).is_integer() else value
-            return f"{value_int} {label.lower()}"
+            if cycle_value in ("", False, 0):
+                continue
 
-        if isinstance(value, (list, tuple, set)):
-            items = [
-                self._stringify_feature(item) for item in value if item not in (None, "")
-            ]
-            return ", ".join(items) if items else None
+            formatted_value = (
+                int(cycle_value)
+                if isinstance(cycle_value, (int, float)) and float(cycle_value).is_integer()
+                else cycle_value
+            )
+            unit = suffix or ""
+            parts.append(f"{cycle.capitalize()}: {formatted_value}{unit}")
 
-        return self._stringify_feature(value)
+        if not parts:
+            return None
+
+        return f"{label} • " + " • ".join(parts)
 
     @staticmethod
-    def _stringify_feature(value):
-        if isinstance(value, str):
-            return value
-        if isinstance(value, bool):
-            return "Available" if value else ""
-        if isinstance(value, (int, float)):
-            value_int = int(value) if float(value).is_integer() else value
-            return str(value_int)
+    def _normalise_cycle_dict(value):
         if isinstance(value, dict):
-            return ", ".join(
-                f"{k}: {v}" for k, v in value.items() if v not in (None, "", False)
-            )
-        return str(value)
+            return {cycle: value.get(cycle) for cycle in CYCLE_ORDER if cycle in value}
+
+        return {cycle: value for cycle in CYCLE_ORDER}
 
 
 class PremiumSubscriptionSerializer(serializers.ModelSerializer):

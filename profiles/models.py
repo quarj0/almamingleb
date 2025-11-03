@@ -5,6 +5,8 @@ from django.db import models
 from django.utils import timezone
 from cloudinary.models import CloudinaryField
 
+from common.premium import PremiumFeatures
+
 
 class ProfileTheme(models.Model):
     """Profile theme options for premium users"""
@@ -294,17 +296,32 @@ class UserProfile(models.Model):
         if self.last_swipe_reset < date.today():
             self.daily_swipes_count = 0
             self.last_swipe_reset = date.today()
-            self.save()
+            self.save(update_fields=["daily_swipes_count", "last_swipe_reset"])
 
-        if self.is_premium:
+        if PremiumFeatures.has_unlimited_swipes(self.user):
             return True
 
-        return self.daily_swipes_count < 50
+        daily_cap = PremiumFeatures.get_daily_swipe_cap(self.user)
+        if daily_cap is None:
+            return True
+
+        return self.daily_swipes_count < daily_cap
 
     def reset_daily_limits(self):
         self.daily_swipes_count = 0
-        self.super_likes_remaining = 1
-        self.save()
+        super_like_quota = PremiumFeatures.get_super_like_quota(self.user)
+        if super_like_quota is not None:
+            self.super_likes_remaining = max(super_like_quota, 0)
+        else:
+            self.super_likes_remaining = self.super_likes_remaining or 0
+
+        monthly_boosts = PremiumFeatures.get_monthly_boosts(self.user)
+        if monthly_boosts:
+            self.boosts_remaining = max(monthly_boosts, self.boosts_remaining or 0)
+
+        self.save(
+            update_fields=["daily_swipes_count", "super_likes_remaining", "boosts_remaining"]
+        )
 
     def __str__(self):
         return self.user.username

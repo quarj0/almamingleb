@@ -8,6 +8,7 @@ from rest_framework import serializers
 
 from matchmaking.models import UserPreferences
 from profiles.models import (
+    BlockedUser,
     Photo,
     ProfileBoost,
     ProfileVerificationRequest,
@@ -28,6 +29,9 @@ class BasicUserSerializer(serializers.ModelSerializer):
     )
     is_online = serializers.SerializerMethodField()
     distance = serializers.SerializerMethodField()
+    last_active = serializers.DateTimeField(
+        source="profile.last_active", read_only=True
+    )
 
     class Meta:
         model = User
@@ -39,6 +43,7 @@ class BasicUserSerializer(serializers.ModelSerializer):
             "profile_picture",
             "is_online",
             "distance",
+            "last_active",
         ]
 
     def get_is_online(self, obj):
@@ -52,6 +57,37 @@ class BasicUserSerializer(serializers.ModelSerializer):
                 distance = obj.location.distance(obj.target_location) * 100
                 return round(distance, 1)
         return None
+
+
+class BlockedUserSerializer(serializers.ModelSerializer):
+    blocked_user = BasicUserSerializer(read_only=True)
+    blocked_user_id = serializers.IntegerField(write_only=True)
+
+    class Meta:
+        model = BlockedUser
+        fields = ["id", "blocked_user", "blocked_user_id", "created_at"]
+        read_only_fields = ["id", "blocked_user", "created_at"]
+
+    def validate_blocked_user_id(self, value):
+        request = self.context.get("request")
+        if not request or not request.user.is_authenticated:
+            raise serializers.ValidationError("Authentication required.")
+
+        if request.user.id == value:
+            raise serializers.ValidationError("You cannot block yourself.")
+
+        if not User.objects.filter(pk=value, is_active=True).exists():
+            raise serializers.ValidationError("User not found.")
+
+        return value
+
+    def create(self, validated_data):
+        request = self.context["request"]
+        blocked_user = User.objects.get(pk=validated_data["blocked_user_id"])
+        blocked_entry, _ = BlockedUser.objects.get_or_create(
+            blocker=request.user, blocked_user=blocked_user
+        )
+        return blocked_entry
 
 
 class UserProfileSerializer(serializers.ModelSerializer):

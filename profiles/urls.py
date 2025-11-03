@@ -1,6 +1,8 @@
 from django.urls import path
 
 from profiles.views import (
+    BlockedUserDetailView,
+    BlockedUserListCreateView,
     ProfileGalleryItemView,
     ProfileGalleryView,
     ProfileVerificationRequestView,
@@ -13,6 +15,16 @@ urlpatterns = [
     # Theme endpoints
     path("themes/", list_themes, name="theme-list"),
     path("themes/me/", user_theme, name="user-theme"),
+    path(
+        "blocked-users/",
+        BlockedUserListCreateView.as_view(),
+        name="blocked-user-list",
+    ),
+    path(
+        "blocked-users/<int:user_id>/",
+        BlockedUserDetailView.as_view(),
+        name="blocked-user-detail",
+    ),
     path(
         "",
         UserProfileViewSet.as_view({"get": "list", "post": "create"}),

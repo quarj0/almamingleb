@@ -27,7 +27,11 @@ class PaystackWebhookView(APIView):
             event_type = request.data.get("event")
             data = request.data.get("data", {})
 
-            PaymentWebhookHandler.handle_webhook(event_type, data)
+            PaymentWebhookHandler.handle_webhook(
+                event_type=event_type,
+                data=data,
+                signature=paystack_signature,
+            )
             return Response({"status": "success"})
 
         except Exception as e:

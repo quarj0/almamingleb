@@ -1,12 +1,14 @@
 from urllib.parse import parse_qs
 from channels.db import database_sync_to_async
 from channels.middleware import BaseMiddleware
+import traceback
 
 
 class JWTAuthMiddleware(BaseMiddleware):
     """
     Authenticate WebSocket connections using JWTs.
     Falls back to AnonymousUser if authentication fails.
+    Includes detailed debug logs for troubleshooting.
     """
 
     def __init__(self, inner):
@@ -24,39 +26,65 @@ class JWTAuthMiddleware(BaseMiddleware):
         scope = dict(scope)
         token = self._extract_token(scope)
 
+        print("🔑 [JWTAuthMiddleware] Extracted token:", token)
+
         if token:
             try:
                 validated_token = jwt_auth.get_validated_token(token)
                 user = await database_sync_to_async(jwt_auth.get_user)(validated_token)
                 scope["user"] = user
-            except (InvalidToken, AuthenticationFailed, KeyError):
+                print(
+                    f"✅ [JWTAuthMiddleware] Authenticated user: {user} (id={getattr(user, 'id', None)})"
+                )
+            except (InvalidToken, AuthenticationFailed, KeyError) as e:
+                print("❌ [JWTAuthMiddleware] Token validation failed:", str(e))
+                traceback.print_exc()
+                scope["user"] = AnonymousUser()
+            except Exception as e:
+                print("🔥 [JWTAuthMiddleware] Unexpected error:", str(e))
+                traceback.print_exc()
                 scope["user"] = AnonymousUser()
         else:
+            print("⚠️ [JWTAuthMiddleware] No token found in headers or query string.")
             scope.setdefault("user", AnonymousUser())
 
         return await super().__call__(scope, receive, send)
 
     @staticmethod
     def _extract_token(scope):
+        """
+        Try to extract JWT token from the 'Authorization' header or query string (?token=...).
+        """
         headers = dict(scope.get("headers", []))
 
+        # Try headers first
         auth_header = headers.get(b"authorization")
         if auth_header:
             try:
                 auth_header = auth_header.decode()
                 if auth_header.lower().startswith("bearer "):
-                    return auth_header.split(" ", 1)[1].strip()
-            except Exception:
-                pass
+                    token = auth_header.split(" ", 1)[1].strip()
+                    print("📦 [JWTAuthMiddleware] Token found in Authorization header.")
+                    return token
+            except Exception as e:
+                print(
+                    "⚠️ [JWTAuthMiddleware] Error decoding authorization header:", str(e)
+                )
+                traceback.print_exc()
 
+        # Then query string (?token=... or ?access=... or ?auth=...)
         query_string = scope.get("query_string", b"")
         if query_string:
             try:
                 params = parse_qs(query_string.decode())
                 for key in ("token", "access", "auth"):
                     if key in params and params[key]:
+                        print(
+                            f"📦 [JWTAuthMiddleware] Token found in query string with key '{key}'."
+                        )
                         return params[key][0]
-            except Exception:
-                pass
+            except Exception as e:
+                print("⚠️ [JWTAuthMiddleware] Error parsing query string:", str(e))
+                traceback.print_exc()
 
         return None

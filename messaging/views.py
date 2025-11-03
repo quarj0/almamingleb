@@ -8,11 +8,11 @@ from django.utils import timezone
 from django.contrib.auth.models import User
 
 from messaging.models import Message
-from premium.permissions import IsPremiumUser
 from common.services import MatchingService, NotificationService
 from common.pagination import StandardResultsSetPagination
 from common.utils import CacheManager
 from messaging.serializers import MessageSerializer, SendMessageSerializer
+from profiles.models import BlockedUser
 from profiles.serializers import BasicUserSerializer
 
 logger = logging.getLogger(__name__)
@@ -22,7 +22,7 @@ class MessageViewSet(viewsets.ModelViewSet):
     """Handle messaging between matched users"""
 
     serializer_class = MessageSerializer
-    permission_classes = [permissions.IsAuthenticated, IsPremiumUser]
+    permission_classes = [permissions.IsAuthenticated]
     pagination_class = StandardResultsSetPagination
 
     def get_queryset(self):
@@ -49,6 +49,22 @@ class MessageViewSet(viewsets.ModelViewSet):
                     id=serializer.validated_data["recipient_id"]
                 )
                 content = serializer.validated_data["content"]
+
+                if BlockedUser.objects.filter(
+                    blocker=request.user, blocked_user=recipient
+                ).exists():
+                    return Response(
+                        {"error": "You have blocked this user."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
+
+                if BlockedUser.objects.filter(
+                    blocker=recipient, blocked_user=request.user
+                ).exists():
+                    return Response(
+                        {"error": "You can no longer message this user."},
+                        status=status.HTTP_403_FORBIDDEN,
+                    )
 
                 message = Message.objects.create(
                     sender=request.user, recipient=recipient, content=content
@@ -107,8 +123,24 @@ class MessageViewSet(viewsets.ModelViewSet):
                 "conversation", conversation_identifier
             )
 
+            is_blocked_by_me = BlockedUser.objects.filter(
+                blocker=request.user, blocked_user=other_user
+            ).exists()
+            has_blocked_me = BlockedUser.objects.filter(
+                blocker=other_user, blocked_user=request.user
+            ).exists()
+
+            other_user_payload = BasicUserSerializer(
+                other_user, context={"request": request}
+            ).data
+
             cached_conversation = CacheManager.get_cache(cache_key)
             if cached_conversation:
+                cached_conversation["blocked_status"] = {
+                    "is_blocked_by_me": is_blocked_by_me,
+                    "has_blocked_me": has_blocked_me,
+                }
+                cached_conversation["other_user"] = other_user_payload
                 return Response(cached_conversation)
 
             messages = (
@@ -129,7 +161,13 @@ class MessageViewSet(viewsets.ModelViewSet):
                 serializer = MessageSerializer(
                     page, many=True, context={"request": request}
                 )
-                return self.get_paginated_response(serializer.data)
+                response = self.get_paginated_response(serializer.data)
+                response.data["other_user"] = other_user_payload
+                response.data["blocked_status"] = {
+                    "is_blocked_by_me": is_blocked_by_me,
+                    "has_blocked_me": has_blocked_me,
+                }
+                return response
 
             serializer = MessageSerializer(
                 messages, many=True, context={"request": request}
@@ -137,9 +175,11 @@ class MessageViewSet(viewsets.ModelViewSet):
             conversation_payload = {
                 "success": True,
                 "messages": serializer.data,
-                "other_user": BasicUserSerializer(
-                    other_user, context={"request": request}
-                ).data,
+                "other_user": other_user_payload,
+                "blocked_status": {
+                    "is_blocked_by_me": is_blocked_by_me,
+                    "has_blocked_me": has_blocked_me,
+                },
             }
             CacheManager.set_cache(cache_key, conversation_payload, timeout=120)
             return Response(conversation_payload)

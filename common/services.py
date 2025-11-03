@@ -7,6 +7,7 @@ from matchmaking.models import Like, Match, SwipeHistory, UserPreferences
 from messaging.models import Message
 from notifications.models import Notification
 from profiles.models import (
+    BlockedUser,
     Interest,
     Photo,
     ProfileBoost,
@@ -14,6 +15,7 @@ from profiles.models import (
     UserLocation,
     UserProfile,
 )
+from profiles.serializers import BasicUserSerializer
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +31,7 @@ from django.contrib.auth.models import User
 from django.core.mail import send_mail, EmailMultiAlternatives
 from django.db import transaction
 from payment.models import PremiumSubscription, PremiumTier, Payment
+from common.premium import PremiumFeatures
 from authentication.models import EmailVerification
 from django.db.models.functions import Random
 
@@ -392,9 +395,10 @@ class PaymentService:
         ).update(status="cancelled")
 
         profile = getattr(user, "profile", None)
-        if profile and getattr(profile, "is_premium", False):
-            profile.is_premium = False
-            profile.save(update_fields=["is_premium"])
+        if profile:
+            profile.boosts_remaining = 0
+            profile.super_likes_remaining = max(profile.super_likes_remaining, 0)
+            profile.save(update_fields=["boosts_remaining", "super_likes_remaining"])
 
         NotificationService.create_notification(
             user=user,
@@ -411,12 +415,9 @@ class PaymentService:
     def activate_premium_features(user: User):
         """Grant premium privileges after successful payment verification."""
         profile = user.profile
-        profile.is_premium = True
-        profile.super_likes_remaining = 5
-        profile.boosts_remaining = 3
-        profile.save(
-            update_fields=["is_premium", "super_likes_remaining", "boosts_remaining"]
-        )
+        profile.super_likes_remaining = max(profile.super_likes_remaining, 5)
+        profile.boosts_remaining = max(profile.boosts_remaining, 3)
+        profile.save(update_fields=["super_likes_remaining", "boosts_remaining"])
 
         # Activate subscription
         subscription = getattr(user, "premium_subscription", None)
@@ -467,6 +468,17 @@ class MatchingService:
         matches = Match.objects.filter(Q(user1=user) | Q(user2=user))
         conversations = []
 
+        blocked_user_ids = set(
+            BlockedUser.objects.filter(blocker=user).values_list(
+                "blocked_user_id", flat=True
+            )
+        )
+        blocked_me_ids = set(
+            BlockedUser.objects.filter(blocked_user=user).values_list(
+                "blocker_id", flat=True
+            )
+        )
+
         for match in matches:
             other_user = match.user2 if match.user1 == user else match.user1
             last_message = (
@@ -474,34 +486,35 @@ class MatchingService:
                     Q(sender=user, recipient=other_user)
                     | Q(sender=other_user, recipient=user)
                 )
-                .order_by("-created_at")
+                .order_by("-timestamp")
                 .first()
             )
+
+            other_user_payload = BasicUserSerializer(
+                other_user, context={"request": None}
+            ).data
 
             conversations.append(
                 {
                     "match_id": match.id,
                     "match_date": match.created_at,
-                    "other_user": {
-                        "id": other_user.id,
-                        "username": other_user.username,
-                        "profile_photo": (
-                            other_user.profile.profile_photo.url
-                            if other_user.profile.profile_photo
-                            else None
-                        ),
-                    },
+                    "other_user": other_user_payload,
                     "last_message": (
                         {
                             "content": last_message.content if last_message else None,
                             "created_at": (
-                                last_message.created_at if last_message else None
+                                last_message.timestamp if last_message else None
+                            ),
+                            "timestamp": (
+                                last_message.timestamp if last_message else None
                             ),
                             "is_read": last_message.is_read if last_message else None,
                         }
                         if last_message
                         else None
                     ),
+                    "is_blocked_by_me": other_user.id in blocked_user_ids,
+                    "has_blocked_me": other_user.id in blocked_me_ids,
                 }
             )
 
@@ -542,6 +555,13 @@ class MatchingService:
         )
         return match
 
+    @staticmethod
+    def are_matched(user_a: User, user_b: User) -> bool:
+        return Match.objects.filter(
+            Q(user1=user_a, user2=user_b) | Q(user1=user_b, user2=user_a),
+            is_active=True,
+        ).exists()
+
 
 class NotificationService:
     @staticmethod
@@ -561,11 +581,55 @@ class NotificationService:
                 data={"other_user_id": b.id},
             )
 
+    @staticmethod
+    def create_like_notification(liker: User, liked_user: User, like_type: str = "regular"):
+        notification_type = "super_like" if like_type == "super" else "like"
+        title = "Someone super liked you!" if like_type == "super" else "New like received"
+        message = (
+            f"{liker.username} sent you a super like! Open Flirts to see if it's a match."
+            if like_type == "super"
+            else f"{liker.username} liked your profile. Swipe back to match!"
+        )
+
+        NotificationService.create_notification(
+            user=liked_user,
+            type=notification_type,
+            title=title,
+            message=message,
+            data={"liker_id": liker.id, "like_type": like_type},
+        )
+
+    @staticmethod
+    def create_message_notification(sender: User, recipient: User, content: str | None):
+        snippet = (content or "").strip()
+        if len(snippet) > 140:
+            snippet = f"{snippet[:137]}…"
+        if not snippet:
+            snippet = "Sent an attachment."
+
+        match = Match.objects.filter(
+            Q(user1=sender, user2=recipient) | Q(user1=recipient, user2=sender),
+            is_active=True,
+        ).first()
+
+        NotificationService.create_notification(
+            user=recipient,
+            type="message",
+            title=f"New message from {sender.username}",
+            message=snippet,
+            data={
+                "sender_id": sender.id,
+                "match_id": match.id if match else None,
+            },
+        )
+
 
 class ProfileService:
     @staticmethod
     def boost_profile(user):
-        if not user.profile.is_premium and user.profile.boosts_remaining <= 0:
+        if user.profile.boosts_remaining <= 0:
+            if user.profile.is_premium:
+                raise Exception("You have used all your boosts for now.")
             raise Exception("No boosts remaining")
         active = ProfileBoost.objects.filter(
             user=user, end_time__gt=timezone.now(), is_active=True
@@ -575,9 +639,8 @@ class ProfileService:
         boost = ProfileBoost.objects.create(
             user=user, end_time=timezone.now() + timedelta(minutes=30)
         )
-        if not user.profile.is_premium:
-            user.profile.boosts_remaining = max(0, user.profile.boosts_remaining - 1)
-            user.profile.save()
+        user.profile.boosts_remaining = max(0, user.profile.boosts_remaining - 1)
+        user.profile.save(update_fields=["boosts_remaining"])
         return boost
 
 
@@ -594,16 +657,34 @@ class SwipeService:
         if p.last_swipe_reset < date.today():
             p.daily_swipes_count = 0
             p.last_swipe_reset = date.today()
-            p.save()
-        if p.is_premium:
+            p.save(update_fields=["daily_swipes_count", "last_swipe_reset"])
+
+        if PremiumFeatures.has_unlimited_swipes(user):
             return True, "unlimited"
-        if p.daily_swipes_count >= 50:
-            return False, "Daily swipe limit reached. Upgrade to premium."
-        return True, f"{50 - p.daily_swipes_count} swipes remaining today"
+
+        daily_cap = PremiumFeatures.get_daily_swipe_cap(user)
+        if daily_cap is None:
+            return True, "unlimited"
+
+        if p.daily_swipes_count >= daily_cap:
+            return False, (
+                f"Daily swipe limit reached ({daily_cap} per day). "
+                "Upgrade your plan for more swipes."
+            )
+
+        remaining = max(daily_cap - p.daily_swipes_count, 0)
+        return True, f"{remaining} swipes remaining today"
 
     @staticmethod
     @transaction.atomic
     def increment_swipe_count(user):
-        if not user.profile.is_premium:
-            user.profile.daily_swipes_count += 1
-            user.profile.save()
+        if PremiumFeatures.has_unlimited_swipes(user):
+            return
+
+        daily_cap = PremiumFeatures.get_daily_swipe_cap(user)
+        if daily_cap is None:
+            return
+
+        profile = user.profile
+        profile.daily_swipes_count = min(profile.daily_swipes_count + 1, daily_cap)
+        profile.save(update_fields=["daily_swipes_count"])

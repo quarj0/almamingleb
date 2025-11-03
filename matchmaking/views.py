@@ -8,6 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from common.utils import CacheManager
+from common.premium import PremiumFeatures
 from matchmaking.models import Favorite, Like, Match
 from common.services import MatchingService, NotificationService, SwipeService
 from common.pagination import StandardResultsSetPagination
@@ -66,17 +67,18 @@ class SwipeAPIView(APIView):
 
     def like_user(self, user, target_user, like_type):
         if like_type == "super":
-            if user.profile.super_likes_remaining <= 0 and not user.profile.is_premium:
+            quota = PremiumFeatures.get_super_like_quota(user)
+            if quota is not None and user.profile.super_likes_remaining <= 0:
                 return Response(
                     {"error": "No super likes remaining", "upgrade_required": True},
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            if not user.profile.is_premium:
+            if quota is not None:
                 user.profile.super_likes_remaining = max(
                     0, user.profile.super_likes_remaining - 1
                 )
-                user.profile.save()
+                user.profile.save(update_fields=["super_likes_remaining"])
 
         like, is_match = MatchingService.create_like(user, target_user, like_type)
 
@@ -218,6 +220,16 @@ class FavoriteViewSet(viewsets.ModelViewSet):
         return Favorite.objects.filter(user=self.request.user).select_related(
             "favorite_user__profile"
         )
+
+    def list(self, request, *args, **kwargs):
+        if not PremiumFeatures.can_see_likes(request.user):
+            return Response(
+                {
+                    "error": "Upgrade to Premium to see who has saved or liked your profile."
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return super().list(request, *args, **kwargs)
 
     def get_serializer_context(self):
         context = super().get_serializer_context()

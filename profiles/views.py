@@ -9,13 +9,21 @@ from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from common.premium import PremiumFeatures
 from common.services import MatchingService, SwipeService
 from common.pagination import StandardResultsSetPagination
 from common.utils import CacheManager
 from matchmaking.models import Match, UserPreferences
-from profiles.models import Photo, ProfileVerificationRequest, UserProfile, UserProfileViewers
+from profiles.models import (
+    BlockedUser,
+    Photo,
+    ProfileVerificationRequest,
+    UserProfile,
+    UserProfileViewers,
+)
 from profiles.serializers import (
     BasicUserSerializer,
+    BlockedUserSerializer,
     DiscoverySerializer,
     ProfileVerificationRequestSerializer,
     UserPreferencesSerializer,
@@ -164,6 +172,14 @@ class UserProfileViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=["get"])
     def viewers(self, request):
+        if not PremiumFeatures.can_see_likes(request.user):
+            return Response(
+                {
+                    "error": "Upgrade to Premium to see who has viewed and liked your profile."
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         viewers = request.user.viewed_by.select_related("viewer__profile").order_by(
             "-timestamp"
         )
@@ -173,7 +189,9 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         if cached_viewers:
             return Response(cached_viewers)
 
-        page = self.paginate_queryset([view.viewer.profile for view in viewers])
+        viewer_users = [view.viewer for view in viewers]
+
+        page = self.paginate_queryset(viewer_users)
         if page is not None:
             serializer = BasicUserSerializer(
                 page, many=True, context={"request": request}
@@ -183,9 +201,7 @@ class UserProfileViewSet(viewsets.ModelViewSet):
             return response
 
         serializer = BasicUserSerializer(
-            [view.viewer.profile for view in viewers],
-            many=True,
-            context={"request": request},
+            viewer_users, many=True, context={"request": request}
         )
         CacheManager.set_cache(cache_key, serializer.data, timeout=300)
         return Response(serializer.data)
@@ -199,6 +215,16 @@ class UserProfileViewSet(viewsets.ModelViewSet):
         if cached_stats:
             return Response(cached_stats)
 
+        has_unlimited = PremiumFeatures.has_unlimited_swipes(request.user)
+        daily_cap = PremiumFeatures.get_daily_swipe_cap(request.user)
+        remaining_swipes = (
+            "unlimited"
+            if has_unlimited or daily_cap is None
+            else max(daily_cap - profile.daily_swipes_count, 0)
+        )
+        super_like_quota = PremiumFeatures.get_super_like_quota(request.user)
+        premium_snapshot = PremiumFeatures.get_effective_feature_map(request.user)
+
         stats = {
             "profile_views": request.user.viewed_by.count(),
             "likes_received": request.user.received_likes.count(),
@@ -209,13 +235,12 @@ class UserProfileViewSet(viewsets.ModelViewSet):
             "messages_sent": request.user.sent_messages.count(),
             "messages_received": request.user.received_messages.count(),
             "is_premium": profile.is_premium,
-            "swipes_remaining": (
-                50 - profile.daily_swipes_count
-                if not profile.is_premium
-                else "unlimited"
-            ),
+            "swipe_limit": None if has_unlimited else daily_cap,
+            "swipes_remaining": remaining_swipes,
             "super_likes_remaining": profile.super_likes_remaining,
             "boosts_remaining": profile.boosts_remaining,
+            "super_likes_quota": super_like_quota,
+            "premium_features": premium_snapshot,
         }
 
         CacheManager.set_cache(cache_key, stats, timeout=300)
@@ -319,3 +344,78 @@ class ProfileGalleryItemView(APIView):
         CacheManager.invalidate_cache("profile:me", request.user.id)
         CacheManager.invalidate_cache("profile:stats", request.user.id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class BlockedUserListCreateView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        blocked_qs = (
+            BlockedUser.objects.filter(blocker=request.user)
+            .select_related("blocked_user__profile")
+            .order_by("-created_at")
+        )
+        serializer = BlockedUserSerializer(
+            blocked_qs, many=True, context={"request": request}
+        )
+        return Response({"count": blocked_qs.count(), "results": serializer.data})
+
+    def post(self, request):
+        serializer = BlockedUserSerializer(
+            data=request.data, context={"request": request}
+        )
+        if serializer.is_valid():
+            blocked_entry = serializer.save()
+            other_user = blocked_entry.blocked_user
+
+            CacheManager.invalidate_cache("profile:me", request.user.id)
+            CacheManager.invalidate_cache("matches:conversations", request.user.id)
+            CacheManager.invalidate_cache("matches:conversations", other_user.id)
+
+            participants = sorted([request.user.id, other_user.id])
+            conversation_identifier = ":".join(map(str, participants))
+            CacheManager.invalidate_cache("conversation", conversation_identifier)
+
+            response_data = BlockedUserSerializer(
+                blocked_entry, context={"request": request}
+            ).data
+
+            return Response(
+                {
+                    "success": True,
+                    "message": f"{other_user.username} has been blocked.",
+                    "blocked": response_data,
+                },
+                status=status.HTTP_201_CREATED,
+            )
+
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+
+class BlockedUserDetailView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def delete(self, request, user_id):
+        entry = BlockedUser.objects.filter(
+            blocker=request.user, blocked_user_id=user_id
+        ).select_related("blocked_user").first()
+
+        if not entry:
+            return Response(
+                {"error": "User is not blocked."}, status=status.HTTP_404_NOT_FOUND
+            )
+
+        other_user = entry.blocked_user
+        entry.delete()
+
+        CacheManager.invalidate_cache("profile:me", request.user.id)
+        CacheManager.invalidate_cache("matches:conversations", request.user.id)
+        CacheManager.invalidate_cache("matches:conversations", other_user.id)
+
+        participants = sorted([request.user.id, other_user.id])
+        conversation_identifier = ":".join(map(str, participants))
+        CacheManager.invalidate_cache("conversation", conversation_identifier)
+
+        return Response(
+            {"success": True, "message": f"{other_user.username} has been unblocked."}
+        )
