@@ -325,7 +325,12 @@ class LogoutView(APIView):
             refresh_token = request.data.get("refresh_token")
             if refresh_token:
                 token = RefreshToken(refresh_token)
-                token.blacklist()
+                if hasattr(token, "blacklist"):
+                    try:
+                        token.blacklist()
+                    except Exception as blacklist_exc:
+                        # Avoid failing logout if DB migrations are pending or table missing
+                        logger.warning("Refresh token blacklist skipped: %s", blacklist_exc)
             return Response({"success": True, "message": "Logged out successfully."})
         except Exception as exc:
             logger.error("Logout failed: %s", exc)
