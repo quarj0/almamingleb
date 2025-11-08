@@ -235,6 +235,7 @@ class UserProfileViewSet(viewsets.ModelViewSet):
             "messages_sent": request.user.sent_messages.count(),
             "messages_received": request.user.received_messages.count(),
             "is_premium": profile.is_premium,
+            "coins": profile.usercoins,
             "swipe_limit": None if has_unlimited else daily_cap,
             "swipes_remaining": remaining_swipes,
             "super_likes_remaining": profile.super_likes_remaining,
