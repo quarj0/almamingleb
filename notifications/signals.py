@@ -1,5 +1,3 @@
-from asgiref.sync import async_to_sync
-from channels.layers import get_channel_layer
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
@@ -12,15 +10,7 @@ from common.utils import CacheManager
 def broadcast_notification(sender, instance, created, **kwargs):
     if not created:
         return
-
-    channel_layer = get_channel_layer()
-    if channel_layer is None:
-        return
-
-    group_name = f"user_notifications_{instance.user_id}"
+    # Invalidate any cached notification lists on new notification.
+    # Supabase Realtime streams DB changes to clients; no Channels broadcast needed.
     CacheManager.invalidate_cache("notifications", instance.user_id)
-    payload = NotificationSerializer(instance).data
-
-    async_to_sync(channel_layer.group_send)(
-        group_name, {"type": "notification.message", "notification": payload}
-    )
+    _ = NotificationSerializer(instance).data  # keep serializer warm for consistency

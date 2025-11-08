@@ -3,6 +3,8 @@ from django.db import models
 from django.utils.timezone import now
 
 from django.conf import settings
+
+
 class Event(models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField()

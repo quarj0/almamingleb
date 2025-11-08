@@ -235,6 +235,7 @@ class UserProfileViewSet(viewsets.ModelViewSet):
             "messages_sent": request.user.sent_messages.count(),
             "messages_received": request.user.received_messages.count(),
             "is_premium": profile.is_premium,
+            "coins": profile.usercoins,
             "swipe_limit": None if has_unlimited else daily_cap,
             "swipes_remaining": remaining_swipes,
             "super_likes_remaining": profile.super_likes_remaining,
@@ -396,9 +397,11 @@ class BlockedUserDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def delete(self, request, user_id):
-        entry = BlockedUser.objects.filter(
-            blocker=request.user, blocked_user_id=user_id
-        ).select_related("blocked_user").first()
+        entry = (
+            BlockedUser.objects.filter(blocker=request.user, blocked_user_id=user_id)
+            .select_related("blocked_user")
+            .first()
+        )
 
         if not entry:
             return Response(

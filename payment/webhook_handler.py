@@ -9,7 +9,12 @@ from django.utils import timezone
 
 from common.services import NotificationService, PaymentService
 from common.utils import CacheManager
-from payment.models import Payment, PaymentWebhook, PremiumSubscription
+from payment.models import (
+    Payment,
+    PaymentWebhook,
+    PremiumSubscription,
+    handle_coin_purchase,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -18,7 +23,9 @@ class PaymentWebhookHandler:
     """Handle payment webhook events from Paystack"""
 
     @staticmethod
-    def handle_webhook(event_type: str, data: Dict[Any, Any], signature: str | None = None):
+    def handle_webhook(
+        event_type: str, data: Dict[Any, Any], signature: str | None = None
+    ):
         """Process webhook event"""
         try:
             reference = (
@@ -71,6 +78,11 @@ class PaymentWebhookHandler:
             payment_method = metadata.get("payment_method", "card")
             subscription = getattr(user, "premium_subscription", None)
 
+            # Determine purchase type
+            purchase_type = "subscription"
+            if metadata.get("coin_package_id") or metadata.get("purchase_type") == "coin_purchase":
+                purchase_type = "coin_purchase"
+
             payment = (
                 Payment.objects.filter(paystack_reference=paystack_reference)
                 .order_by("-created_at")
@@ -86,7 +98,7 @@ class PaymentWebhookHandler:
             defaults = {
                 "amount": amount,
                 "payment_method": payment_method,
-                "payment_type": "subscription",
+                "payment_type": purchase_type,
                 "status": "completed",
                 "metadata": merged_metadata,
                 "provider_response": data,
@@ -106,13 +118,32 @@ class PaymentWebhookHandler:
                     **defaults,
                 )
 
-            PaymentService.activate_premium_features(user)
-            CacheManager.invalidate_cache("premium", user.id)
-            CacheManager.invalidate_cache("profile:stats", user.id)
+            # Route effects by purchase type
+            if purchase_type == "subscription":
+                PaymentService.activate_premium_features(user)
+                CacheManager.invalidate_cache("premium", user.id)
+                CacheManager.invalidate_cache("profile:stats", user.id)
 
-            # Process subscription if applicable
-            if "subscription_code" in data:
-                PaymentWebhookHandler._process_subscription_payment(user, data)
+                # Process subscription if applicable
+                if "subscription_code" in data:
+                    PaymentWebhookHandler._process_subscription_payment(user, data)
+            else:
+                # Coin purchase: credit coins via handler
+                try:
+                    if not payment:
+                        logger.error("Payment record missing for coin purchase credit")
+                    else:
+                        handle_coin_purchase(payment)
+                except Exception as e:
+                    logger.error("Failed processing coin purchase: %s", e, exc_info=True)
+
+                CacheManager.invalidate_cache("profile:stats", user.id)
+                NotificationService.create_notification(
+                    user=user,
+                    type="payment_success",
+                    title="Coins credited",
+                    message="Your coin purchase was successful.",
+                )
 
     @staticmethod
     def _handle_subscription_create(data: Dict[Any, Any]):
@@ -158,7 +189,9 @@ class PaymentWebhookHandler:
                 profile = getattr(user, "profile", None)
                 if profile:
                     profile.boosts_remaining = 0
-                    profile.super_likes_remaining = max(profile.super_likes_remaining, 0)
+                    profile.super_likes_remaining = max(
+                        profile.super_likes_remaining, 0
+                    )
                     profile.save(
                         update_fields=["boosts_remaining", "super_likes_remaining"]
                     )

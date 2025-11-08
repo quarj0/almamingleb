@@ -99,15 +99,15 @@ class PremiumTierSerializer(serializers.ModelSerializer):
         label = FEATURE_LABELS.get(key, key.replace("_", " ").title())
         if isinstance(value, dict):
             active_cycles = [
-                cycle.capitalize()
-                for cycle in CYCLE_ORDER
-                if value.get(cycle) is True
+                cycle.capitalize() for cycle in CYCLE_ORDER if value.get(cycle) is True
             ]
             if not active_cycles:
                 return None
-            return f"{label} ({', '.join(active_cycles)})" if len(
-                active_cycles
-            ) < len(CYCLE_ORDER) else label
+            return (
+                f"{label} ({', '.join(active_cycles)})"
+                if len(active_cycles) < len(CYCLE_ORDER)
+                else label
+            )
         if value:
             return label
         return None
@@ -118,9 +118,7 @@ class PremiumTierSerializer(serializers.ModelSerializer):
 
         if isinstance(value, dict):
             cycles = [
-                cycle.capitalize()
-                for cycle in CYCLE_ORDER
-                if value.get(cycle) is True
+                cycle.capitalize() for cycle in CYCLE_ORDER if value.get(cycle) is True
             ]
             if not cycles:
                 return None
@@ -155,7 +153,8 @@ class PremiumTierSerializer(serializers.ModelSerializer):
 
             formatted_value = (
                 int(cycle_value)
-                if isinstance(cycle_value, (int, float)) and float(cycle_value).is_integer()
+                if isinstance(cycle_value, (int, float))
+                and float(cycle_value).is_integer()
                 else cycle_value
             )
             unit = suffix or ""

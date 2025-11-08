@@ -4,6 +4,7 @@ from datetime import timedelta, datetime
 import uuid
 from django.conf import settings
 
+
 class PremiumTier(models.Model):
     """Premium subscription tiers"""
 
@@ -52,7 +53,9 @@ class PremiumSubscription(models.Model):
     ]
 
     user = models.OneToOneField(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="premium_subscription"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="premium_subscription",
     )
     tier = models.ForeignKey(PremiumTier, on_delete=models.CASCADE)
     billing_cycle = models.CharField(max_length=10, choices=BILLING_CHOICES)
@@ -141,7 +144,9 @@ class Payment(models.Model):
         ("extra_photos", "Extra Photo Slots"),
     ]
 
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="payments")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="payments"
+    )
     amount = models.DecimalField(max_digits=10, decimal_places=2)
     currency = models.CharField(max_length=3, default="GHS")
     reference = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
@@ -278,7 +283,9 @@ class OneTimePurchase(models.Model):
         ("spotlight", "Spotlight Feature"),
     ]
 
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="purchases")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="purchases"
+    )
     purchase_type = models.CharField(max_length=50, choices=PURCHASE_TYPES)
     amount = models.DecimalField(max_digits=8, decimal_places=2)
     quantity = models.IntegerField(default=1)
@@ -349,3 +356,69 @@ class PaymentSettings(models.Model):
 
     def __str__(self):
         return "Payment Settings"
+
+
+class CoinTransaction(models.Model):
+    TRANSACTION_TYPES = [
+        ("purchase", "Coin Purchase"),
+        ("spend", "Coin Spent"),
+        ("bonus", "Bonus Coins"),
+    ]
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="coin_transactions",
+    )
+    transaction_type = models.CharField(max_length=10, choices=TRANSACTION_TYPES)
+    coins = models.IntegerField()
+    payment = models.ForeignKey(
+        Payment, on_delete=models.SET_NULL, null=True, blank=True
+    )
+    description = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user.username}: {self.transaction_type} {self.coins}"
+
+
+def handle_coin_purchase(payment: Payment):
+    package_id = (
+        payment.metadata.get("coin_package_id")
+        if isinstance(payment.metadata, dict)
+        else None
+    ) or (
+        payment.metadata.get("package_id")
+        if isinstance(payment.metadata, dict)
+        else None
+    )
+    if not package_id:
+        raise ValueError("Missing coin package id in payment metadata")
+    package = CoinPackage.objects.get(id=package_id)
+    profile = payment.user.profile
+    coins_added = package.coins + package.bonus_coins
+    profile.usercoins += coins_added
+    profile.save(update_fields=["usercoins"])
+    CoinTransaction.objects.create(
+        user=payment.user,
+        transaction_type="purchase",
+        coins=coins_added,
+        payment=payment,
+        description=f"Purchased {package.name}",
+    )
+
+
+def spend_coins(user, coins: int, description: str):
+    profile = user.profile
+    if profile.usercoins < coins:
+        raise ValueError("Not enough coins")
+    profile.usercoins -= coins
+    profile.save(update_fields=["usercoins"])
+    CoinTransaction.objects.create(
+        user=user,
+        transaction_type="spend",
+        coins=-coins,
+        description=description,
+    )

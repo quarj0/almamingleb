@@ -40,9 +40,7 @@ class PremiumAPIView(APIView):
                 pass
 
             # Get resolved features for current subscription
-            effective_features = PremiumFeatures.get_effective_feature_map(
-                request.user
-            )
+            effective_features = PremiumFeatures.get_effective_feature_map(request.user)
 
             payload = {
                 "tiers": tier_serializer.data,
@@ -95,9 +93,7 @@ class PremiumAPIView(APIView):
                         "success": True,
                         "message": "Subscription created successfully!",
                         "checkout": {
-                            "authorization_url": subscription_data[
-                                "authorization_url"
-                            ],
+                            "authorization_url": subscription_data["authorization_url"],
                             "reference": subscription_data["reference"],
                             "amount": subscription_data.get("amount"),
                             "amount_kobo": subscription_data.get("amount_kobo"),
@@ -188,9 +184,7 @@ class PremiumAPIView(APIView):
             )
 
         payment = (
-            Payment.objects.filter(
-                user=request.user, paystack_reference=reference
-            )
+            Payment.objects.filter(user=request.user, paystack_reference=reference)
             .order_by("-created_at")
             .first()
         )
