@@ -17,10 +17,8 @@ class EmailVerification(models.Model):
     expires_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        db_table = "accounts_emailverification"
         verbose_name = "Email verification"
         verbose_name_plural = "Email verifications"
-        managed = False
 
     def save(self, *args, **kwargs):
         if not self.expires_at and self.otp:

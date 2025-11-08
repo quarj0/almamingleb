@@ -582,9 +582,13 @@ class NotificationService:
             )
 
     @staticmethod
-    def create_like_notification(liker: User, liked_user: User, like_type: str = "regular"):
+    def create_like_notification(
+        liker: User, liked_user: User, like_type: str = "regular"
+    ):
         notification_type = "super_like" if like_type == "super" else "like"
-        title = "Someone super liked you!" if like_type == "super" else "New like received"
+        title = (
+            "Someone super liked you!" if like_type == "super" else "New like received"
+        )
         message = (
             f"{liker.username} sent you a super like! Open Flirts to see if it's a match."
             if like_type == "super"

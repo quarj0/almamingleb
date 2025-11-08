@@ -396,9 +396,11 @@ class BlockedUserDetailView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def delete(self, request, user_id):
-        entry = BlockedUser.objects.filter(
-            blocker=request.user, blocked_user_id=user_id
-        ).select_related("blocked_user").first()
+        entry = (
+            BlockedUser.objects.filter(blocker=request.user, blocked_user_id=user_id)
+            .select_related("blocked_user")
+            .first()
+        )
 
         if not entry:
             return Response(

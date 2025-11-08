@@ -8,7 +8,9 @@ class Message(models.Model):
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sent_messages"
     )
     recipient = models.ForeignKey(
-        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="received_messages"
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="received_messages",
     )
     content = models.TextField()
     timestamp = models.DateTimeField(auto_now_add=True)
@@ -16,8 +18,6 @@ class Message(models.Model):
     read_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        db_table = "accounts_message"
-        managed = False
         ordering = ("timestamp",)
 
     def mark_as_read(self):

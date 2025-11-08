@@ -1,6 +1,7 @@
 from django.db import models
 from django.conf import settings
 
+
 class Notification(models.Model):
     NOTIFICATION_TYPES = [
         ("match", "New Match"),
@@ -24,8 +25,6 @@ class Notification(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = "accounts_notification"
-        managed = False
         ordering = ["-created_at"]
 
     def __str__(self):

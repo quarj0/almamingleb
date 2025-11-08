@@ -1,6 +1,6 @@
-
 from django.db import models
 from django.conf import settings
+
 
 class Favorite(models.Model):
     user = models.ForeignKey(
@@ -12,8 +12,7 @@ class Favorite(models.Model):
     timestamp = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = "accounts_favorite"
-        managed = False
+
         unique_together = ("user", "favorite_user")
 
     def __str__(self):
@@ -39,8 +38,7 @@ class Like(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = "accounts_like"
-        managed = False
+
         unique_together = ("liker", "liked_user")
 
     def __str__(self):
@@ -63,8 +61,7 @@ class Match(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = "accounts_match"
-        managed = False
+
         unique_together = ("user1", "user2")
 
     def __str__(self):
@@ -95,10 +92,6 @@ class UserPreferences(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    class Meta:
-        db_table = "accounts_userpreferences"
-        managed = False
-
     def __str__(self):
         return f"{self.user.username} preferences"
 
@@ -122,8 +115,7 @@ class SwipeHistory(models.Model):
     timestamp = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = "accounts_swipehistory"
-        managed = False
+
         unique_together = ("user", "swiped_user")
 
     def __str__(self):

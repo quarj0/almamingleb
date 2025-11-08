@@ -16,7 +16,7 @@ class ProfileTheme(models.Model):
     description = models.TextField(blank=True)
 
     # Theme colors
-    primary_color = models.CharField(max_length=7)  
+    primary_color = models.CharField(max_length=7)
     secondary_color = models.CharField(max_length=7)
     accent_color = models.CharField(max_length=7)
     background_color = models.CharField(max_length=7)
@@ -216,8 +216,7 @@ class UserProfileViewers(models.Model):
     is_incognito = models.BooleanField(default=False)
 
     class Meta:
-        db_table = "accounts_userprofileviewers"
-        managed = False
+
         unique_together = ["viewer", "viewed_user"]
 
     def __str__(self):
@@ -233,10 +232,6 @@ class ProfileBoost(models.Model):
     start_time = models.DateTimeField(auto_now_add=True)
     end_time = models.DateTimeField()
     is_active = models.BooleanField(default=True)
-
-    class Meta:
-        db_table = "accounts_profileboost"
-        managed = False
 
     def save(self, *args, **kwargs):
         if not self.end_time:
@@ -278,10 +273,6 @@ class UserProfile(models.Model):
     usercoins = models.IntegerField(default=0)
     show_me_on_app = models.BooleanField(default=True)
 
-    class Meta:
-        db_table = "accounts_userprofile"
-        managed = False
-
     @property
     def is_premium(self):
         try:
@@ -320,7 +311,11 @@ class UserProfile(models.Model):
             self.boosts_remaining = max(monthly_boosts, self.boosts_remaining or 0)
 
         self.save(
-            update_fields=["daily_swipes_count", "super_likes_remaining", "boosts_remaining"]
+            update_fields=[
+                "daily_swipes_count",
+                "super_likes_remaining",
+                "boosts_remaining",
+            ]
         )
 
     def __str__(self):
@@ -341,10 +336,6 @@ class UserLocation(models.Model):
     country = models.CharField(max_length=100, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
-    class Meta:
-        db_table = "accounts_userlocation"
-        managed = False
-
     def __str__(self):
         return f"{self.user.username} - {self.city}, {self.country}"
 
@@ -359,8 +350,7 @@ class Photo(models.Model):
     uploaded_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = "accounts_photo"
-        managed = False
+
         ordering = ["order", "-uploaded_at"]
 
     def __str__(self):
@@ -401,10 +391,6 @@ class Interest(models.Model):
     category = models.CharField(max_length=50)
     is_active = models.BooleanField(default=True)
 
-    class Meta:
-        db_table = "accounts_interest"
-        managed = False
-
     def __str__(self):
         return self.name
 
@@ -417,8 +403,7 @@ class UserInterest(models.Model):
     added_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = "accounts_userinterest"
-        managed = False
+
         unique_together = ("user", "interest")
 
 
@@ -446,10 +431,6 @@ class Report(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     resolved_at = models.DateTimeField(blank=True, null=True)
 
-    class Meta:
-        db_table = "accounts_report"
-        managed = False
-
     def __str__(self):
         return f"Report: {self.reporter.username} -> {self.reported_user.username}"
 
@@ -464,8 +445,6 @@ class BlockedUser(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = "accounts_blockeduser"
-        managed = False
         unique_together = ("blocker", "blocked_user")
 
     def __str__(self):

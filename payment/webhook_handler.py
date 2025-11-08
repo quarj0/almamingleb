@@ -18,7 +18,9 @@ class PaymentWebhookHandler:
     """Handle payment webhook events from Paystack"""
 
     @staticmethod
-    def handle_webhook(event_type: str, data: Dict[Any, Any], signature: str | None = None):
+    def handle_webhook(
+        event_type: str, data: Dict[Any, Any], signature: str | None = None
+    ):
         """Process webhook event"""
         try:
             reference = (
@@ -158,7 +160,9 @@ class PaymentWebhookHandler:
                 profile = getattr(user, "profile", None)
                 if profile:
                     profile.boosts_remaining = 0
-                    profile.super_likes_remaining = max(profile.super_likes_remaining, 0)
+                    profile.super_likes_remaining = max(
+                        profile.super_likes_remaining, 0
+                    )
                     profile.save(
                         update_fields=["boosts_remaining", "super_likes_remaining"]
                     )

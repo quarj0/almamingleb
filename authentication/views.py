@@ -330,7 +330,9 @@ class LogoutView(APIView):
                         token.blacklist()
                     except Exception as blacklist_exc:
                         # Avoid failing logout if DB migrations are pending or table missing
-                        logger.warning("Refresh token blacklist skipped: %s", blacklist_exc)
+                        logger.warning(
+                            "Refresh token blacklist skipped: %s", blacklist_exc
+                        )
             return Response({"success": True, "message": "Logged out successfully."})
         except Exception as exc:
             logger.error("Logout failed: %s", exc)
