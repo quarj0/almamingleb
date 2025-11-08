@@ -24,6 +24,7 @@ class PaymentSerializer(serializers.ModelSerializer):
             "id",
             "amount",
             "payment_method",
+            "payment_type",
             "status",
             "reference",
             "metadata",

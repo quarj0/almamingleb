@@ -7,8 +7,18 @@ from django.conf import settings
 from decimal import Decimal
 
 from common.services import PaymentService
-from .models import CoinPackage, CoinTransaction, Payment, PremiumTier, spend_coins
-from .serializers import CoinPackageSerializer, CoinTransactionSerializer, PaymentSerializer
+from .models import (
+    CoinPackage,
+    CoinTransaction,
+    Payment,
+    PremiumTier,
+    spend_coins,
+)
+from .serializers import (
+    CoinPackageSerializer,
+    CoinTransactionSerializer,
+    PaymentSerializer,
+)
 
 
 class PaymentAPIView(APIView):
@@ -47,8 +57,10 @@ class PaymentAPIView(APIView):
                 user=request.user,
                 amount=amount,
                 payment_method=payment_method_id.split(":")[0],
+                payment_type="subscription",
                 status="pending",
-                reference=payment_data["reference"],
+                paystack_reference=payment_data.get("reference"),
+                paystack_access_code=payment_data.get("access_code"),
                 metadata={
                     "tier_name": tier.name,
                     "billing_cycle": billing_cycle,
@@ -93,18 +105,42 @@ class InitiateCoinPurchaseView(APIView):
         payment_method = request.data.get("payment_method", "paystack")
         package = get_object_or_404(CoinPackage, pk=package_id, is_active=True)
 
-        payment = PaymentService.initialize_payment(
+        # Initialize payment via Paystack
+        payment_data = PaymentService.initialize_payment(
             user=request.user,
             amount=package.price,
-            payment_type="coin_purchase",
-            metadata={"package_id": package.id},
+            tier_name="coins",
+            billing_cycle="one_time",
             payment_method=payment_method,
+            extra_metadata={
+                "coin_package_id": package.id,
+                "purchase_type": "coin_purchase",
+            },
+        )
+
+        # Persist local payment record
+        Payment.objects.create(
+            user=request.user,
+            amount=package.price,
+            payment_method=payment_method,
+            payment_type="coin_purchase",
+            status="pending",
+            paystack_reference=payment_data.get("reference"),
+            paystack_access_code=payment_data.get("access_code"),
+            metadata={
+                "coin_package_id": package.id,
+                "purchase_type": "coin_purchase",
+            },
         )
 
         return Response(
             {
-                "reference": payment.reference,
-                "checkout_url": payment.paystack_access_code,
+                "checkout": {
+                    "authorization_url": payment_data.get("authorization_url"),
+                    "reference": payment_data.get("reference"),
+                    "amount": str(package.price),
+                    "amount_kobo": int(Decimal(package.price) * 100),
+                }
             }
         )
 

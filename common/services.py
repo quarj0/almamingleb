@@ -230,7 +230,8 @@ class PaymentService:
         amount: Decimal,
         tier_name: str,
         billing_cycle: str,
-        payment_method: str = None,
+        payment_method: str | None = None,
+        extra_metadata: dict | None = None,
     ):
         ref = f"flirts_{user.id}_{timezone.now().strftime('%Y%m%d%H%M%S')}"
 
@@ -262,6 +263,14 @@ class PaymentService:
             },
             "channels": selected_channels,
         }
+        if extra_metadata:
+            try:
+                payload["metadata"].update(extra_metadata)
+            except Exception:
+                payload["metadata"] = {
+                    **(payload.get("metadata") or {}),
+                    **extra_metadata,
+                }
 
         res = requests.post(
             f"{PaymentService.PAYSTACK_BASE_URL}/transaction/initialize",
@@ -297,8 +306,6 @@ class PaymentService:
         amount = tier.get_price(billing_cycle)
 
         try:
-            # Initialize Paystack transaction
-            # Get the payment method type from the payment_method_id
             payment_method = (
                 payment_method_id.split(":")[0] if payment_method_id else "paystack"
             )

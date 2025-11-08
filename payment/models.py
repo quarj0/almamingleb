@@ -385,7 +385,18 @@ class CoinTransaction(models.Model):
 
 
 def handle_coin_purchase(payment: Payment):
-    package = CoinPackage.objects.get(id=payment.metadata["package_id"])
+    package_id = (
+        payment.metadata.get("coin_package_id")
+        if isinstance(payment.metadata, dict)
+        else None
+    ) or (
+        payment.metadata.get("package_id")
+        if isinstance(payment.metadata, dict)
+        else None
+    )
+    if not package_id:
+        raise ValueError("Missing coin package id in payment metadata")
+    package = CoinPackage.objects.get(id=package_id)
     profile = payment.user.profile
     coins_added = package.coins + package.bonus_coins
     profile.usercoins += coins_added
