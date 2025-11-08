@@ -32,7 +32,9 @@ class PaymentAPIView(APIView):
         try:
             if not request.user.email or "@" not in request.user.email:
                 return Response(
-                    {"error": "Please add a valid email to your account before subscribing."},
+                    {
+                        "error": "Please add a valid email to your account before subscribing."
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             tier_id = request.data.get("tier_id")
@@ -113,7 +115,9 @@ class InitiateCoinPurchaseView(APIView):
     def post(self, request):
         if not request.user.email or "@" not in request.user.email:
             return Response(
-                {"error": "Please add a valid email to your account before purchasing coins."},
+                {
+                    "error": "Please add a valid email to your account before purchasing coins."
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
         package_id = request.data.get("package_id")
@@ -212,20 +216,26 @@ class ConfirmCoinPurchaseView(APIView):
             if "transaction_not_found" in msg or "reference not found" in msg.lower():
                 code = "reference_not_found"
                 http = status.HTTP_404_NOT_FOUND
-            return Response({"error": f"Verify failed: {msg}", "code": code}, status=http)
+            return Response(
+                {"error": f"Verify failed: {msg}", "code": code}, status=http
+            )
 
         status_text = (verification or {}).get("status")
         if status_text != "success":
             retry_payload = None
             if status_text in ("abandoned", "failed", "reversed"):
                 p = (
-                    Payment.objects.filter(user=request.user, paystack_reference=reference)
+                    Payment.objects.filter(
+                        user=request.user, paystack_reference=reference
+                    )
                     .order_by("-created_at")
                     .first()
                 )
                 pkg_id = None
                 if p and isinstance(p.metadata, dict):
-                    pkg_id = p.metadata.get("coin_package_id") or p.metadata.get("package_id")
+                    pkg_id = p.metadata.get("coin_package_id") or p.metadata.get(
+                        "package_id"
+                    )
                 if pkg_id:
                     from decimal import Decimal
                     from payment.models import CoinPackage
@@ -238,7 +248,10 @@ class ConfirmCoinPurchaseView(APIView):
                             tier_name="coins",
                             billing_cycle="one_time",
                             payment_method=p.payment_method,
-                            extra_metadata={"coin_package_id": pkg.id, "purchase_type": "coin_purchase"},
+                            extra_metadata={
+                                "coin_package_id": pkg.id,
+                                "purchase_type": "coin_purchase",
+                            },
                         )
                         Payment.objects.create(
                             user=request.user,
@@ -247,7 +260,10 @@ class ConfirmCoinPurchaseView(APIView):
                             payment_type="coin_purchase",
                             status="pending",
                             paystack_reference=checkout.get("reference"),
-                            metadata={"coin_package_id": pkg.id, "purchase_type": "coin_purchase"},
+                            metadata={
+                                "coin_package_id": pkg.id,
+                                "purchase_type": "coin_purchase",
+                            },
                         )
                         retry_payload = {
                             "authorization_url": checkout.get("authorization_url"),
@@ -257,7 +273,10 @@ class ConfirmCoinPurchaseView(APIView):
                     except Exception as e:
                         ConfirmCoinPurchaseView.logger.error("Retry init failed: %s", e)
 
-            body = {"error": f"Payment is not completed yet (status: {status_text}).", "code": "not_completed"}
+            body = {
+                "error": f"Payment is not completed yet (status: {status_text}).",
+                "code": "not_completed",
+            }
             if retry_payload:
                 body["retry_checkout"] = retry_payload
             return Response(body, status=status.HTTP_400_BAD_REQUEST)
@@ -271,7 +290,11 @@ class ConfirmCoinPurchaseView(APIView):
 
         if not payment:
             customer_email = (verification.get("customer") or {}).get("email")
-            if customer_email and request.user.email and customer_email.lower() != request.user.email.lower():
+            if (
+                customer_email
+                and request.user.email
+                and customer_email.lower() != request.user.email.lower()
+            ):
                 return Response(
                     {"error": "Payment reference does not belong to your account."},
                     status=status.HTTP_403_FORBIDDEN,

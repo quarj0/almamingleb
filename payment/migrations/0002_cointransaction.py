@@ -16,7 +16,10 @@ class Migration(migrations.Migration):
                 (
                     "id",
                     models.BigAutoField(
-                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
                     ),
                 ),
                 (
@@ -58,10 +61,15 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="cointransaction",
-            index=models.Index(fields=["user", "created_at"], name="payment_co_user_id_12f9e3_idx"),
+            index=models.Index(
+                fields=["user", "created_at"], name="payment_co_user_id_12f9e3_idx"
+            ),
         ),
         migrations.AddIndex(
             model_name="cointransaction",
-            index=models.Index(fields=["transaction_type", "created_at"], name="payment_co_transac_7f0a9a_idx"),
+            index=models.Index(
+                fields=["transaction_type", "created_at"],
+                name="payment_co_transac_7f0a9a_idx",
+            ),
         ),
     ]

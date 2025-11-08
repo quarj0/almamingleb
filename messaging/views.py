@@ -196,7 +196,9 @@ class MessageViewSet(viewsets.ModelViewSet):
     def mark_read(self, request):
         other_user_id = request.data.get("user_id")
         if not other_user_id:
-            return Response({"error": "user_id is required"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {"error": "user_id is required"}, status=status.HTTP_400_BAD_REQUEST
+            )
         try:
             other_user = get_object_or_404(User, pk=other_user_id)
             if not MatchingService.are_matched(request.user, other_user):
@@ -205,14 +207,15 @@ class MessageViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            updated = (
-                Message.objects.filter(sender=other_user, recipient=request.user, is_read=False)
-                .update(is_read=True, read_at=timezone.now())
-            )
+            updated = Message.objects.filter(
+                sender=other_user, recipient=request.user, is_read=False
+            ).update(is_read=True, read_at=timezone.now())
 
             # Notify other user if requester has read receipts feature
             if updated and PremiumFeatures.has_read_receipts(request.user):
-                NotificationService.create_read_receipt_notification(request.user, other_user)
+                NotificationService.create_read_receipt_notification(
+                    request.user, other_user
+                )
 
             participants = sorted([request.user.id, other_user.id])
             conversation_identifier = ":".join(map(str, participants))

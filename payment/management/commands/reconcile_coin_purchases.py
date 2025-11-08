@@ -34,11 +34,16 @@ class Command(BaseCommand):
         if ref:
             qs = Payment.objects.filter(paystack_reference=ref)
         else:
-            qs = Payment.objects.filter(payment_type="coin_purchase").exclude(status="completed")
+            qs = Payment.objects.filter(payment_type="coin_purchase").exclude(
+                status="completed"
+            )
             if include_completed:
-                extra = (
-                    Payment.objects.filter(payment_type="coin_purchase", status="completed")
-                    .exclude(id__in=CoinTransaction.objects.filter(payment__isnull=False).values_list("payment_id", flat=True))
+                extra = Payment.objects.filter(
+                    payment_type="coin_purchase", status="completed"
+                ).exclude(
+                    id__in=CoinTransaction.objects.filter(
+                        payment__isnull=False
+                    ).values_list("payment_id", flat=True)
                 )
                 qs = qs.union(extra)
 
@@ -48,7 +53,11 @@ class Command(BaseCommand):
             total += 1
             ref = payment.paystack_reference
             if not ref:
-                self.stdout.write(self.style.WARNING(f"Skipping payment #{payment.id}: missing reference"))
+                self.stdout.write(
+                    self.style.WARNING(
+                        f"Skipping payment #{payment.id}: missing reference"
+                    )
+                )
                 failed += 1
                 continue
 
@@ -56,11 +65,15 @@ class Command(BaseCommand):
             try:
                 verification = PaymentService.verify_payment(ref)
                 if (verification or {}).get("status") != "success":
-                    self.stdout.write(self.style.WARNING(f"Reference {ref} not completed yet"))
+                    self.stdout.write(
+                        self.style.WARNING(f"Reference {ref} not completed yet")
+                    )
                     continue
 
                 if dry_run:
-                    self.stdout.write(self.style.SUCCESS(f"[DRY-RUN] Would credit coins for {ref}"))
+                    self.stdout.write(
+                        self.style.SUCCESS(f"[DRY-RUN] Would credit coins for {ref}")
+                    )
                     credited += 1
                     continue
 
@@ -74,15 +87,21 @@ class Command(BaseCommand):
                     if not exists:
                         handle_coin_purchase(payment)
                         CacheManager.invalidate_cache("profile:stats", payment.user_id)
-                        self.stdout.write(self.style.SUCCESS(f"Credited coins for {ref}"))
+                        self.stdout.write(
+                            self.style.SUCCESS(f"Credited coins for {ref}")
+                        )
                         credited += 1
                     else:
-                        self.stdout.write(self.style.WARNING(f"Coins already credited for {ref}"))
+                        self.stdout.write(
+                            self.style.WARNING(f"Coins already credited for {ref}")
+                        )
 
             except Exception as exc:
                 self.stdout.write(self.style.ERROR(f"Failed {ref}: {exc}"))
                 failed += 1
 
         self.stdout.write(
-            self.style.SUCCESS(f"Reconcile complete. scanned={total} credited={credited} failed={failed}")
+            self.style.SUCCESS(
+                f"Reconcile complete. scanned={total} credited={credited} failed={failed}"
+            )
         )

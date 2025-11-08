@@ -67,10 +67,34 @@ DEFAULT_TIERS = [
 
 
 DEFAULT_COIN_PACKAGES = [
-    {"name": "Starter", "coins": 100, "bonus_coins": 0, "price": Decimal("10.00"), "sort_order": 1},
-    {"name": "Value", "coins": 250, "bonus_coins": 25, "price": Decimal("20.00"), "sort_order": 2},
-    {"name": "Popular", "coins": 600, "bonus_coins": 100, "price": Decimal("45.00"), "sort_order": 3},
-    {"name": "Mega", "coins": 1500, "bonus_coins": 300, "price": Decimal("100.00"), "sort_order": 4},
+    {
+        "name": "Starter",
+        "coins": 100,
+        "bonus_coins": 0,
+        "price": Decimal("10.00"),
+        "sort_order": 1,
+    },
+    {
+        "name": "Value",
+        "coins": 250,
+        "bonus_coins": 25,
+        "price": Decimal("20.00"),
+        "sort_order": 2,
+    },
+    {
+        "name": "Popular",
+        "coins": 600,
+        "bonus_coins": 100,
+        "price": Decimal("45.00"),
+        "sort_order": 3,
+    },
+    {
+        "name": "Mega",
+        "coins": 1500,
+        "bonus_coins": 300,
+        "price": Decimal("100.00"),
+        "sort_order": 4,
+    },
 ]
 
 
@@ -114,4 +138,3 @@ class Command(BaseCommand):
                 f"Seed complete. Premium tiers created: {created_tiers}, coin packages created: {created_packages}."
             )
         )
-

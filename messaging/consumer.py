@@ -1,30 +1,55 @@
 import json
-from cryptography.fernet import Fernet
 from channels.db import database_sync_to_async
-from channels.generic.websocket import AsyncWebsocketConsumer
-from messaging.models import Message
+from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from django.contrib.auth.models import User
-from common.utils import CacheManager
 from django.utils import timezone
 
+from messaging.models import Message
+from messaging.serializers import MessageSerializer
+from common.utils import CacheManager
 
-class ChatConsumer(AsyncWebsocketConsumer):
+
+class ChatConsumer(AsyncJsonWebsocketConsumer):
+    """Real‑time chat between two matched users.
+
+    URL: ws/chat/<recipient_name>/
+    Auth: JWT via header or ?token= query handled by JWTAuthMiddleware.
+    Protocol:
+      - Incoming: { "action": "message", "content": "..." }
+        Also accepts { "message": "..." } for backward compatibility.
+      - Outgoing events:
+        { "type": "message", "data": <MessageSerializer payload> }
+        { "type": "history", "data": [<MessageSerializer payload> ...] }
+    """
+
     async def connect(self):
-        self.sender = self.scope["user"]
-        self.recipient_name = self.scope["url_route"]["kwargs"]["recipient_name"]
+        self.sender = self.scope.get("user")
+        self.recipient_name = self.scope["url_route"]["kwargs"].get("recipient_name")
         self.recipient = await self.get_recipient()
 
-        if not self.recipient:
+        if not getattr(self.sender, "is_authenticated", False) or not self.recipient:
             await self.close()
-        else:
-            await self.accept()
+            return
 
-            # Retrieve and send message history between sender and recipient
-            message_history = await self.get_message_history()
-            await self.send(text_data=json.dumps({"message_history": message_history}))
+        participants = sorted([self.sender.id, self.recipient.id])
+        self.group_name = f"chat_{participants[0]}_{participants[1]}"
+
+        await self.channel_layer.group_add(self.group_name, self.channel_name)
+        await self.accept()
+
+        history = await self.get_recent_history()
+        await self.send_json({"type": "history", "data": history})
 
     async def disconnect(self, close_code):
-        # Update last seen/active and invalidate conversation cache
+        try:
+            if hasattr(self, "group_name"):
+                await self.channel_layer.group_discard(
+                    self.group_name, self.channel_name
+                )
+        except Exception:
+            pass
+
+        # Update last active and invalidate cache
         try:
             await self._touch_last_active()
             if getattr(self, "recipient", None) and getattr(self, "sender", None):
@@ -36,67 +61,118 @@ class ChatConsumer(AsyncWebsocketConsumer):
         except Exception:
             pass
 
-    async def receive(self, text_data):
-        text_data_json = json.loads(text_data)
-        encrypted_message = text_data_json["message"]
+    async def receive_json(self, content, **kwargs):
+        """Dispatch incoming actions.
 
-        # Decrypt the message
-        decrypted_message = await self.decrypt_message(encrypted_message)
+        Supported actions:
+          - message: { action: 'message', content: '...' }
+          - typing:  { action: 'typing', is_typing: true|false }
+          - read:    { action: 'read', up_to_id: <int>|null }
+        """
+        action = (content.get("action") or "").strip().lower()
 
-        # Save the message to the database
-        await self.save_message(decrypted_message)
+        if action == "typing":
+            is_typing = bool(content.get("is_typing", True))
+            await self.channel_layer.group_send(
+                self.group_name,
+                {
+                    "type": "chat.typing",
+                    "payload": {"user_id": self.sender.id, "is_typing": is_typing},
+                },
+            )
+            return
 
-        # Send the decrypted message to the recipient
-        await self.send(text_data=json.dumps({"message": encrypted_message}))
+        if action == "read":
+            up_to_id = content.get("up_to_id")
+            try:
+                updated, last_read_id = await self.mark_read_up_to(up_to_id)
+            except Exception:
+                updated, last_read_id = 0, None
+            await self.channel_layer.group_send(
+                self.group_name,
+                {
+                    "type": "chat.read",
+                    "payload": {
+                        "reader_id": self.sender.id,
+                        "updated": updated,
+                        "last_read_id": last_read_id,
+                    },
+                },
+            )
+            return
 
-    @database_sync_to_async
-    def encrypt_message(self, message):
-        key = self._ensure_fernet_key(self.sender)
-        fernet = Fernet(key)
-        encrypted_message = fernet.encrypt(message.encode()).decode()
-        return encrypted_message
+        # Default: treat as text message
+        text = None
+        if action == "message":
+            text = (content.get("content") or "").strip()
+        if not text and "message" in content:
+            text = (content.get("message") or "").strip()
 
-    @database_sync_to_async
-    def decrypt_message(self, encrypted_message):
-        key = self._ensure_fernet_key(self.sender)
-        fernet = Fernet(key)
-        decrypted_message = fernet.decrypt(encrypted_message.encode()).decode()
-        return decrypted_message
+        if not text:
+            return
 
-    @database_sync_to_async
-    def save_message(self, message):
-        # Save the message to the database
-        Message.objects.create(
-            sender=self.sender, recipient=self.recipient, content=message
+        msg_obj = await self.save_message(text)
+        serialized = await self.serialize_message(msg_obj)
+
+        # Broadcast to both participants
+        await self.channel_layer.group_send(
+            self.group_name,
+            {"type": "chat.message", "payload": serialized},
         )
-        participants = sorted([self.sender.id, self.recipient.id])
-        conversation_identifier = ":".join(map(str, participants))
-        CacheManager.invalidate_cache("conversation", conversation_identifier)
 
+    async def chat_message(self, event):
+        await self.send_json({"type": "message", "data": event["payload"]})
+
+    async def chat_typing(self, event):
+        await self.send_json({"type": "typing", "data": event["payload"]})
+
+    async def chat_read(self, event):
+        await self.send_json({"type": "read_receipt", "data": event["payload"]})
+
+    # DB helpers
     @database_sync_to_async
     def get_recipient(self):
-        # Retrieve the recipient user based on the provided username or identifier
         try:
             return User.objects.get(username=self.recipient_name)
         except User.DoesNotExist:
             return None
 
     @database_sync_to_async
-    def get_message_history(self):
-        # Retrieve all message history between sender and recipient from the database
-        message_history = Message.objects.filter(
-            sender=self.sender, recipient=self.recipient
-        ).order_by("-timestamp")
+    def get_recent_history(self):
+        qs = (
+            Message.objects.filter(
+                sender__in=[self.sender, self.recipient],
+                recipient__in=[self.sender, self.recipient],
+            )
+            .select_related("sender__profile", "recipient__profile")
+            .order_by("-timestamp")[:50]
+        )
+        data = MessageSerializer(
+            qs, many=True, context={"request": self.scope.get("request")}
+        ).data
+        if not data:
+            data = MessageSerializer(qs, many=True).data
+        return data
 
-        # Decrypt the messages
-        decrypted_history = []
-        key = self._ensure_fernet_key(self.sender)
-        fernet = Fernet(key)
-        for message in message_history:
-            decrypted_message = fernet.decrypt(message.content.encode()).decode()
-            decrypted_history.append(decrypted_message)
+    @database_sync_to_async
+    def save_message(self, message_text: str):
+        obj = Message.objects.create(
+            sender=self.sender, recipient=self.recipient, content=message_text
+        )
+        participants = sorted([self.sender.id, self.recipient.id])
+        conversation_identifier = ":".join(map(str, participants))
+        CacheManager.invalidate_cache("conversation", conversation_identifier)
+        return obj
 
-        return decrypted_history
+    @database_sync_to_async
+    def serialize_message(self, obj: Message):
+        data = MessageSerializer(obj).data
+        # Ensure is_from_me is accurate without DRF request context
+        try:
+            data["is_from_me"] = obj.sender_id == getattr(self.sender, "id", None)
+        except Exception:
+            pass
+        return data
 
     @database_sync_to_async
     def _touch_last_active(self):
@@ -107,25 +183,26 @@ class ChatConsumer(AsyncWebsocketConsumer):
         except Exception:
             pass
 
-    # Not decorated: used inside other @database_sync_to_async functions
-    def _ensure_fernet_key(self, user):
-        # Store/retrieve key from user.profile
-        profile = getattr(user, "profile", None)
-        existing = None
-        if profile and profile.fernet_key:
+    @database_sync_to_async
+    def mark_read_up_to(self, up_to_id=None):
+        qs = Message.objects.filter(
+            sender=self.recipient, recipient=self.sender, is_read=False
+        )
+        if up_to_id:
             try:
-                existing = profile.fernet_key.encode()
+                qs = qs.filter(id__lte=int(up_to_id))
             except Exception:
-                existing = None
-        if existing:
-            return existing
-        # Generate new key and persist
-        try:
-            new_key = Fernet.generate_key()
-            if profile:
-                profile.fernet_key = new_key.decode()
-                profile.save(update_fields=["fernet_key"])
-            return new_key
-        except Exception:
-            # Fallback static key (last resort); not recommended for production
-            return Fernet.generate_key()
+                pass
+
+        ids = list(qs.values_list("id", flat=True))
+        if not ids:
+            return 0, None
+
+        updated = qs.update(is_read=True, read_at=timezone.now())
+
+        participants = sorted([self.sender.id, self.recipient.id])
+        conversation_identifier = ":".join(map(str, participants))
+        CacheManager.invalidate_cache("conversation", conversation_identifier)
+
+        last_read_id = max(ids) if ids else None
+        return updated, last_read_id

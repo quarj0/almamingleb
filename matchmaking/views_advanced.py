@@ -91,7 +91,7 @@ class AdvancedFilterViewSet(AdvancedFiltersMixin, viewsets.ModelViewSet):
                     criteria.append("interests")
 
             # Create or update match record if score meets minimum threshold
-            if score >= 25: 
+            if score >= 25:
                 match, created = FilterMatch.objects.update_or_create(
                     filter=filter_obj,
                     user=request.user,
