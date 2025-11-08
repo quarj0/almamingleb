@@ -18,6 +18,7 @@ PAYSTACK_API_BASE_URL = "https://api.paystack.co"
 ALLOWED_HOSTS = [
     "localhost",
     "127.0.0.1",
+    "9c1fbe3c9908.ngrok-free.app",
 ]
 
 FRONTEND_URL = config("FRONTEND_URL", default="http://localhost:5173")
@@ -27,6 +28,7 @@ CORS_ALLOW_ALL_ORIGINS = True
 CORS_ALLOW_ORIGINS = [
     "http://localhost:8000",
     "http://localhost:5173",
+    "https://9c1fbe3c9908.ngrok-free.app",
 ]
 
 APPEND_SLASH = True

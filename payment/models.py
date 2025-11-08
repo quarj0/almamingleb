@@ -19,9 +19,9 @@ class PremiumTier(models.Model):
     description = models.TextField()
     monthly_price = models.DecimalField(max_digits=8, decimal_places=2)
     annual_price = models.DecimalField(max_digits=8, decimal_places=2)
-    features = models.JSONField(default=dict)
-    is_active = models.BooleanField(default=True)
-
+    features = models.TextField(
+        help_text="Enter features separated by commas or new lines. Example:\nFeature 1, Feature 2, Feature 3"
+    )
     paystack_monthly_plan = models.CharField(max_length=100, blank=True, null=True)
     paystack_annual_plan = models.CharField(max_length=100, blank=True, null=True)
 
@@ -219,7 +219,9 @@ class PaymentWebhook(models.Model):
     """Store webhook events from Paystack"""
 
     event_type = models.CharField(max_length=100)
-    paystack_reference = models.CharField(max_length=100)
+    paystack_reference = models.CharField(
+        max_length=100, unique=True, blank=True, null=True
+    )
     payload = models.JSONField()
     signature = models.CharField(max_length=255)
 

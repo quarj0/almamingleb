@@ -274,3 +274,15 @@ This document outlines the API endpoints available in the Flirts project.
   - `GET /profile/themes/` — list themes (premium users see all)
   - `GET /profile/themes/me/` — get current theme
   - `PUT /profile/themes/me/` — update selected theme and optional custom colors (premium required for custom colors)
+
+## Seeding Premium tiers and Coin packages
+
+If your Premium page shows no plans or the Wallet has no coin packs, seed defaults:
+
+1. Activate your virtualenv and ensure migrations are applied
+2. Run: `python manage.py seed_payment_data`
+3. Verify:
+   - `GET /premium/` returns `tiers: [...]`
+   - `GET /payment/coin-packages/` returns a non-empty list
+
+You can edit tiers and packages later via admin or directly in the DB.

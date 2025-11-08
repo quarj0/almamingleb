@@ -1,6 +1,6 @@
 from django.urls import path
 
-from premium.views import PremiumAPIView
+from .views import PremiumAPIView
 
 urlpatterns = [
     path("", PremiumAPIView.as_view(), name="premium-get"),

@@ -232,10 +232,24 @@ class PaymentService:
         billing_cycle: str,
         payment_method: str | None = None,
         extra_metadata: dict | None = None,
+        override_email: str | None = None,
     ):
+        email = (
+            (override_email or "").strip()
+            or (getattr(user, "email", None) or "").strip()
+            or (getattr(getattr(user, "profile", None), "email", None) or "").strip()
+        )
+        if not email or "@" not in email:
+            raise ValueError(f"Invalid email for user {user.id}: {email}")
+        else:
+            if not getattr(user, "email", None):
+                try:
+                    user.email = email
+                    user.save(update_fields=["email"])
+                except Exception:
+                    pass
         ref = f"flirts_{user.id}_{timezone.now().strftime('%Y%m%d%H%M%S')}"
 
-        # Map payment methods to Paystack channels
         channels = {
             "card": ["card"],
             "bank_transfer": ["bank_transfer"],
@@ -244,13 +258,12 @@ class PaymentService:
             "airteltigo_money": ["mobile_money"],
         }
 
-        # Use selected channel or all channels if not specified
         selected_channels = channels.get(
             payment_method, ["card", "mobile_money", "bank_transfer"]
         )
 
         payload = {
-            "email": user.email,
+            "email": email,
             "amount": int(amount * 100),
             "currency": "GHS",
             "reference": ref,
@@ -300,6 +313,7 @@ class PaymentService:
         tier_id: int,
         payment_method_id: str | None,
         billing_cycle: str,
+        override_email: str | None = None,
     ):
         """Create or renew a premium subscription and initialize payment."""
         tier = PremiumTier.objects.get(id=tier_id)
@@ -317,6 +331,7 @@ class PaymentService:
                 tier_name=tier.name,
                 billing_cycle=billing_cycle,
                 payment_method=payment_method,
+                override_email=override_email,
             )
 
             # Subscription duration
