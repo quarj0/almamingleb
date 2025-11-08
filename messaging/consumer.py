@@ -5,6 +5,7 @@ from channels.generic.websocket import AsyncWebsocketConsumer
 from messaging.models import Message
 from django.contrib.auth.models import User
 from common.utils import CacheManager
+from django.utils import timezone
 
 
 class ChatConsumer(AsyncWebsocketConsumer):
@@ -23,8 +24,17 @@ class ChatConsumer(AsyncWebsocketConsumer):
             await self.send(text_data=json.dumps({"message_history": message_history}))
 
     async def disconnect(self, close_code):
-        # Clean up resources if needed
-        pass
+        # Update last seen/active and invalidate conversation cache
+        try:
+            await self._touch_last_active()
+            if getattr(self, "recipient", None) and getattr(self, "sender", None):
+                participants = sorted([self.sender.id, self.recipient.id])
+                conversation_identifier = ":".join(map(str, participants))
+                await database_sync_to_async(CacheManager.invalidate_cache)(
+                    "conversation", conversation_identifier
+                )
+        except Exception:
+            pass
 
     async def receive(self, text_data):
         text_data_json = json.loads(text_data)
@@ -41,24 +51,16 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
     @database_sync_to_async
     def encrypt_message(self, message):
-        # Get the user's Fernet key from the database or any secure storage
-        fernet_key = self.sender.fernet_key.encode()
-
-        # Encrypt the message using the Fernet key
-        fernet = Fernet(fernet_key)
+        key = self._ensure_fernet_key(self.sender)
+        fernet = Fernet(key)
         encrypted_message = fernet.encrypt(message.encode()).decode()
-
         return encrypted_message
 
     @database_sync_to_async
     def decrypt_message(self, encrypted_message):
-        # Get the user's Fernet key from the database or any secure storage
-        fernet_key = self.sender.fernet_key.encode()
-
-        # Decrypt the message using the Fernet key
-        fernet = Fernet(fernet_key)
+        key = self._ensure_fernet_key(self.sender)
+        fernet = Fernet(key)
         decrypted_message = fernet.decrypt(encrypted_message.encode()).decode()
-
         return decrypted_message
 
     @database_sync_to_async
@@ -88,10 +90,42 @@ class ChatConsumer(AsyncWebsocketConsumer):
 
         # Decrypt the messages
         decrypted_history = []
-        fernet_key = self.sender.fernet_key.encode()
-        fernet = Fernet(fernet_key)
+        key = self._ensure_fernet_key(self.sender)
+        fernet = Fernet(key)
         for message in message_history:
             decrypted_message = fernet.decrypt(message.content.encode()).decode()
             decrypted_history.append(decrypted_message)
 
         return decrypted_history
+
+    @database_sync_to_async
+    def _touch_last_active(self):
+        try:
+            p = self.sender.profile
+            p.last_active = timezone.now()
+            p.save(update_fields=["last_active"])
+        except Exception:
+            pass
+
+    # Not decorated: used inside other @database_sync_to_async functions
+    def _ensure_fernet_key(self, user):
+        # Store/retrieve key from user.profile
+        profile = getattr(user, "profile", None)
+        existing = None
+        if profile and profile.fernet_key:
+            try:
+                existing = profile.fernet_key.encode()
+            except Exception:
+                existing = None
+        if existing:
+            return existing
+        # Generate new key and persist
+        try:
+            new_key = Fernet.generate_key()
+            if profile:
+                profile.fernet_key = new_key.decode()
+                profile.save(update_fields=["fernet_key"])
+            return new_key
+        except Exception:
+            # Fallback static key (last resort); not recommended for production
+            return Fernet.generate_key()

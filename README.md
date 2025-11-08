@@ -237,3 +237,40 @@ This document outlines the API endpoints available in the Flirts project.
 - **Description:** Search user profiles based on age, university name, program, and username.
 - **Function:** `search`
 - **Usage:** Send a POST request with search criteria to retrieve matching profiles.
+
+### 14. Discover (with Advanced Filters)
+
+- Endpoint: `/profile/discover/`
+- Method: GET
+- Description: Returns potential matches. Supports optional premium-only query parameters:
+  - `program`: text match against program/basic information
+  - `university`: text match against university
+  - `interests`: comma-separated interest names, e.g. `music,coding`
+  - `level`: text match against level/basic information
+- Notes: If advanced filters are provided and the user lacks the feature, the endpoint returns 403 with `upgrade_required`.
+
+### 15. Likes & Viewers
+
+- Endpoint: `/profile/viewers/`
+- Method: GET
+- Description: List who has viewed/liked your profile (premium-gated).
+
+### 16. Favourites
+
+- Endpoint: `/account/favorites/`
+- Methods: GET, POST, DELETE
+- Description: Manage favorite profiles. Listing is premium-gated and cached per user.
+
+### 17. Messaging Read Receipts
+
+- Endpoint: `/messaging/messages/mark_read/`
+- Method: POST
+- Body: `{ "user_id": <other_user_id> }`
+- Description: Marks all messages from the other user as read. If the requester has read-receipts, a `read_receipt` notification is sent to the other user.
+
+### 18. Themes
+
+- Endpoints:
+  - `GET /profile/themes/` — list themes (premium users see all)
+  - `GET /profile/themes/me/` — get current theme
+  - `PUT /profile/themes/me/` — update selected theme and optional custom colors (premium required for custom colors)

@@ -101,7 +101,43 @@ class UserProfileViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_429_TOO_MANY_REQUESTS,
                 )
 
-            cache_key = CacheManager.get_cache_key("profile:discover", request.user.id)
+            # Advanced filters from query parameters (premium only)
+            raw_filters = {
+                "program": request.query_params.get("program"),
+                "university": request.query_params.get("university"),
+                "interests": request.query_params.get("interests"),
+                "level": request.query_params.get("level"),
+            }
+            advanced_filters_provided = any(
+                (v is not None and str(v).strip() != "") for v in raw_filters.values()
+            )
+            if advanced_filters_provided and not PremiumFeatures.has_advanced_filters(
+                request.user
+            ):
+                return Response(
+                    {
+                        "error": "Advanced filters require a premium subscription.",
+                        "upgrade_required": True,
+                    },
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            # Cache key includes filters when provided
+            cache_key_base = "profile:discover"
+            if advanced_filters_provided:
+                # Build a stable suffix from filters
+                parts = [
+                    f"p={raw_filters.get('program') or ''}",
+                    f"u={raw_filters.get('university') or ''}",
+                    f"i={raw_filters.get('interests') or ''}",
+                    f"l={raw_filters.get('level') or ''}",
+                ]
+                cache_key = CacheManager.get_cache_key(
+                    cache_key_base + ":" + "|".join(parts), request.user.id
+                )
+            else:
+                cache_key = CacheManager.get_cache_key(cache_key_base, request.user.id)
+
             cached_matches = CacheManager.get_cache(cache_key)
             if cached_matches:
                 return Response(
@@ -113,7 +149,9 @@ class UserProfileViewSet(viewsets.ModelViewSet):
                 )
 
             potential_matches = MatchingService.get_potential_matches(
-                request.user, limit=10
+                request.user,
+                limit=10,
+                filters=raw_filters if advanced_filters_provided else None,
             )
 
             if not potential_matches:

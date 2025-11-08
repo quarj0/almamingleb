@@ -25,4 +25,9 @@ urlpatterns = [
         MessageViewSet.as_view({"get": "conversation"}),
         name="message-conversation",
     ),
+    path(
+        "mark-read/",
+        MessageViewSet.as_view({"post": "mark_read"}),
+        name="message-mark-read",
+    ),
 ]

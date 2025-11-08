@@ -23,9 +23,10 @@ class MessageSerializer(serializers.ModelSerializer):
             "content",
             "timestamp",
             "is_read",
+            "read_at",
             "is_from_me",
         ]
-        read_only_fields = ["id", "sender", "timestamp", "is_read"]
+        read_only_fields = ["id", "sender", "timestamp", "is_read", "read_at"]
 
     def get_is_from_me(self, obj):
         request = self.context.get("request")

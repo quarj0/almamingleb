@@ -9,6 +9,7 @@ from django.contrib.auth.models import User
 
 from messaging.models import Message
 from common.services import MatchingService, NotificationService
+from common.premium import PremiumFeatures
 from common.pagination import StandardResultsSetPagination
 from common.utils import CacheManager
 from messaging.serializers import MessageSerializer, SendMessageSerializer
@@ -188,5 +189,39 @@ class MessageViewSet(viewsets.ModelViewSet):
             logger.error("Conversation error: %s", exc)
             return Response(
                 {"error": "Failed to load conversation"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+    @action(detail=False, methods=["post"])
+    def mark_read(self, request):
+        other_user_id = request.data.get("user_id")
+        if not other_user_id:
+            return Response({"error": "user_id is required"}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            other_user = get_object_or_404(User, pk=other_user_id)
+            if not MatchingService.are_matched(request.user, other_user):
+                return Response(
+                    {"error": "Can only mark reads for matched users"},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+            updated = (
+                Message.objects.filter(sender=other_user, recipient=request.user, is_read=False)
+                .update(is_read=True, read_at=timezone.now())
+            )
+
+            # Notify other user if requester has read receipts feature
+            if updated and PremiumFeatures.has_read_receipts(request.user):
+                NotificationService.create_read_receipt_notification(request.user, other_user)
+
+            participants = sorted([request.user.id, other_user.id])
+            conversation_identifier = ":".join(map(str, participants))
+            CacheManager.invalidate_cache("conversation", conversation_identifier)
+
+            return Response({"success": True, "updated": updated})
+        except Exception as exc:
+            logger.error("Mark read error: %s", exc)
+            return Response(
+                {"error": "Failed to mark messages as read"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )

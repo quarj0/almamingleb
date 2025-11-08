@@ -202,8 +202,6 @@ class MatchViewSet(viewsets.ReadOnlyModelViewSet):
 
             CacheManager.set_cache(cache_key, response_data, timeout=300)
             return Response(response_data)
-            CacheManager.set_cache(cache_key, conversations, timeout=300)
-            return Response({"success": True, "conversations": conversations})
         except Exception as exc:
             logger.error("Conversations error: %s", exc)
             return Response(
@@ -221,6 +219,11 @@ class FavoriteViewSet(viewsets.ModelViewSet):
             "favorite_user__profile"
         )
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["request"] = self.request
+        return context
+
     def list(self, request, *args, **kwargs):
         if not PremiumFeatures.can_see_likes(request.user):
             return Response(
@@ -229,14 +232,7 @@ class FavoriteViewSet(viewsets.ModelViewSet):
                 },
                 status=status.HTTP_403_FORBIDDEN,
             )
-        return super().list(request, *args, **kwargs)
 
-    def get_serializer_context(self):
-        context = super().get_serializer_context()
-        context["request"] = self.request
-        return context
-
-    def list(self, request, *args, **kwargs):
         cache_key = CacheManager.get_cache_key("favorites:list", request.user.id)
         cached_favorites = CacheManager.get_cache(cache_key)
         if cached_favorites:

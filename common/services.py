@@ -440,7 +440,9 @@ class PaymentService:
 # ============================================================
 class MatchingService:
     @staticmethod
-    def get_potential_matches(user: User, limit: int = 20) -> List[User]:
+    def get_potential_matches(
+        user: User, limit: int = 20, filters: Optional[Dict[str, Any]] = None
+    ) -> List[User]:
         uprof = user.profile
         prefs = getattr(user, "preferences", None)
         qs = User.objects.select_related("profile").exclude(id=user.id)
@@ -457,6 +459,32 @@ class MatchingService:
         qs = qs.filter(profile__show_me_on_app=True).exclude(
             profile__incognito_mode=True
         )
+        # Apply optional advanced filters
+        filters = filters or {}
+        program = (filters.get("program") or "").strip()
+        university = (filters.get("university") or "").strip()
+        level = (filters.get("level") or "").strip()
+        interests_raw = filters.get("interests")
+        interest_names: list[str] = []
+        if isinstance(interests_raw, str):
+            interest_names = [s.strip() for s in interests_raw.split(",") if s.strip()]
+        elif isinstance(interests_raw, list):
+            interest_names = [str(s).strip() for s in interests_raw if str(s).strip()]
+
+        if university:
+            qs = qs.filter(profile__university__icontains=university)
+        if program:
+            qs = qs.filter(profile__basic_information__icontains=program)
+        if level:
+            qs = qs.filter(profile__basic_information__icontains=level)
+        if interest_names:
+            qs = qs.filter(
+                Exists(
+                    UserInterest.objects.filter(
+                        user=OuterRef("pk"), interest__name__in=interest_names
+                    )
+                )
+            )
         qs = qs.annotate(
             has_mutual_interests=Exists(
                 UserInterest.objects.filter(
@@ -633,6 +661,20 @@ class NotificationService:
                 "match_id": match.id if match else None,
             },
         )
+
+    @staticmethod
+    def create_read_receipt_notification(reader: User, other_user: User):
+        try:
+            NotificationService.create_notification(
+                user=other_user,
+                type="read_receipt",
+                title="Messages read",
+                message=f"{reader.username} saw your messages",
+                data={"reader_id": reader.id},
+            )
+        except Exception:
+            # Do not raise read receipt errors
+            pass
 
 
 class ProfileService:
