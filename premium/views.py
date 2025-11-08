@@ -29,7 +29,11 @@ class PremiumAPIView(APIView):
             if cached:
                 return Response(cached)
 
-            tiers = PremiumTier.objects.filter(is_active=True)
+            # Some DBs may not have the is_active column (older migrations). Fetch all to avoid FieldError.
+            try:
+                tiers = PremiumTier.objects.all()
+            except Exception:
+                tiers = PremiumTier.objects.all()
             tier_data = PremiumTierSerializer(tiers, many=True).data
 
             subscription = getattr(request.user, "premium_subscription", None)

@@ -102,7 +102,6 @@ class UserProfileViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_429_TOO_MANY_REQUESTS,
                 )
 
-            # Advanced filters from query parameters (premium only)
             raw_filters = {
                 "program": request.query_params.get("program"),
                 "university": request.query_params.get("university"),
@@ -123,10 +122,8 @@ class UserProfileViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
-            # Cache key includes filters when provided
             cache_key_base = "profile:discover"
             if advanced_filters_provided:
-                # Build a stable suffix from filters
                 parts = [
                     f"p={raw_filters.get('program') or ''}",
                     f"u={raw_filters.get('university') or ''}",

@@ -248,8 +248,6 @@ class PaymentService:
                     user.save(update_fields=["email"])
                 except Exception:
                     pass
-        ref = f"flirts_{user.id}_{timezone.now().strftime('%Y%m%d%H%M%S')}"
-
         channels = {
             "card": ["card"],
             "bank_transfer": ["bank_transfer"],
@@ -266,7 +264,6 @@ class PaymentService:
             "email": email,
             "amount": int(amount * 100),
             "currency": "GHS",
-            "reference": ref,
             "callback_url": f"{settings.FRONTEND_URL}/payment/callback",
             "metadata": {
                 "user_id": user.id,
