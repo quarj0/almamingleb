@@ -356,3 +356,62 @@ class PaymentSettings(models.Model):
 
     def __str__(self):
         return "Payment Settings"
+
+
+
+
+class CoinTransaction(models.Model):
+    TRANSACTION_TYPES = [
+        ("purchase", "Coin Purchase"),
+        ("spend", "Coin Spent"),
+        ("bonus", "Bonus Coins"),
+    ]
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="coin_transactions",
+    )
+    transaction_type = models.CharField(max_length=10, choices=TRANSACTION_TYPES)
+    coins = models.IntegerField()
+    payment = models.ForeignKey(
+        Payment, on_delete=models.SET_NULL, null=True, blank=True
+    )
+    description = models.CharField(max_length=255, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user.username}: {self.transaction_type} {self.coins}"
+
+    def handle_coin_purchase(payment: Payment):
+        package = CoinPackage.objects.get(id=payment.metadata["package_id"])
+        user_profile = payment.user.profile
+        coins_added = package.coins + package.bonus_coins
+        user_profile.usercoins += coins_added
+        user_profile.save(update_fields=["usercoins"])
+
+        CoinTransaction.objects.create(
+            user=payment.user,
+            transaction_type="purchase",
+            coins=coins_added,
+            payment=payment,
+            description=f"Purchased {package.name}",
+        )
+
+    def spend_coins(user, coins, description):
+        profile = user.profile
+        if profile.usercoins < coins:
+            raise ValueError("Not enough coins")
+        profile.usercoins -= coins
+        profile.save(update_fields=["usercoins"])
+        CoinTransaction.objects.create(
+            user=user,
+            transaction_type="spend",
+            coins=-coins,
+            description=description,
+        )
+
+
