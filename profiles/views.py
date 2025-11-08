@@ -18,6 +18,7 @@ from profiles.models import (
     BlockedUser,
     Photo,
     ProfileVerificationRequest,
+    UserLocation,
     UserProfile,
     UserProfileViewers,
 )
@@ -363,12 +364,14 @@ class ProfileGalleryView(APIView):
         CacheManager.invalidate_cache("profile:me", request.user.id)
         CacheManager.invalidate_cache("profile:stats", request.user.id)
 
+        absolute_url = (
+            request.build_absolute_uri(photo.image.url) if photo.image else None
+        )
         return Response(
             {
                 "id": photo.id,
-                "image": (
-                    request.build_absolute_uri(photo.image.url) if photo.image else None
-                ),
+                "image": absolute_url,
+                "url": absolute_url,
             },
             status=status.HTTP_201_CREATED,
         )
@@ -383,6 +386,63 @@ class ProfileGalleryItemView(APIView):
         CacheManager.invalidate_cache("profile:me", request.user.id)
         CacheManager.invalidate_cache("profile:stats", request.user.id)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class UserLocationAPIView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        loc = getattr(request.user, "location", None)
+        if not loc:
+            return Response({"latitude": None, "longitude": None, "city": "", "country": ""})
+        return Response(
+            {
+                "latitude": loc.latitude,
+                "longitude": loc.longitude,
+                "city": loc.city,
+                "country": loc.country,
+                "updated_at": loc.updated_at,
+            }
+        )
+
+    def post(self, request):
+        try:
+            lat = request.data.get("latitude")
+            lon = request.data.get("longitude")
+            if lat is None or lon is None:
+                return Response({"error": "latitude and longitude are required"}, status=status.HTTP_400_BAD_REQUEST)
+
+            try:
+                lat_f = float(lat)
+                lon_f = float(lon)
+            except (TypeError, ValueError):
+                return Response({"error": "Invalid coordinates"}, status=status.HTTP_400_BAD_REQUEST)
+
+            city = request.data.get("city") or ""
+            country = request.data.get("country") or ""
+
+            loc, _ = UserLocation.objects.get_or_create(user=request.user)
+            loc.latitude = lat_f
+            loc.longitude = lon_f
+            if city is not None:
+                loc.city = city
+            if country is not None:
+                loc.country = country
+            loc.save(update_fields=["latitude", "longitude", "city", "country", "updated_at"])
+
+            # Invalidate dependent caches
+            CacheManager.invalidate_cache("profile:discover", request.user.id)
+            CacheManager.invalidate_cache("matches:conversations", request.user.id)
+
+            return Response({"success": True, "location": {
+                "latitude": loc.latitude,
+                "longitude": loc.longitude,
+                "city": loc.city,
+                "country": loc.country,
+            }})
+        except Exception as exc:
+            logger.error("Update location error: %s", exc)
+            return Response({"error": "Failed to update location"}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
 
 class BlockedUserListCreateView(APIView):

@@ -6,6 +6,7 @@ from profiles.views import (
     ProfileGalleryItemView,
     ProfileGalleryView,
     ProfileVerificationRequestView,
+    UserLocationAPIView,
     UserPreferencesAPIView,
     UserProfileViewSet,
 )
@@ -19,6 +20,11 @@ urlpatterns = [
         "blocked-users/",
         BlockedUserListCreateView.as_view(),
         name="blocked-user-list",
+    ),
+    path(
+        "location/",
+        UserLocationAPIView.as_view(),
+        name="profile-location",
     ),
     path(
         "blocked-users/<int:user_id>/",

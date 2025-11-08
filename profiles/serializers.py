@@ -1,5 +1,7 @@
 from curses.ascii import US
 import random
+import json
+from math import radians, sin, cos, sqrt, atan2
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -20,7 +22,6 @@ User = get_user_model()
 
 
 class BasicUserSerializer(serializers.ModelSerializer):
-    age = serializers.IntegerField(source="profile.age", read_only=True)
     university_display = serializers.CharField(
         source="profile.get_university_display", read_only=True
     )
@@ -29,6 +30,7 @@ class BasicUserSerializer(serializers.ModelSerializer):
     )
     is_online = serializers.SerializerMethodField()
     distance = serializers.SerializerMethodField()
+    major = serializers.SerializerMethodField()
     last_active = serializers.DateTimeField(
         source="profile.last_active", read_only=True
     )
@@ -38,7 +40,7 @@ class BasicUserSerializer(serializers.ModelSerializer):
         fields = [
             "id",
             "username",
-            "age",
+            "major",
             "university_display",
             "profile_picture",
             "is_online",
@@ -52,11 +54,51 @@ class BasicUserSerializer(serializers.ModelSerializer):
         return False
 
     def get_distance(self, obj):
-        if hasattr(obj.profile, "location") and hasattr(obj.profile, "target_location"):
-            if obj.location and obj.target_location:
-                distance = obj.location.distance(obj.target_location) * 100
-                return round(distance, 1)
-        return None
+        """Haversine distance (km) between request.user and obj."""
+        request = self.context.get("request")
+        if not request:
+            return None
+        me = getattr(request.user, "location", None)
+        other = getattr(obj, "location", None)
+        if not me or not other:
+            return None
+        try:
+            lat1, lon1 = float(me.latitude), float(me.longitude)
+            lat2, lon2 = float(other.latitude), float(other.longitude)
+        except (TypeError, ValueError):
+            return None
+
+        R = 6371.0
+        dlat = radians(lat2 - lat1)
+        dlon = radians(lon2 - lon1)
+        a = sin(dlat / 2) ** 2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(
+            dlon / 2
+        ) ** 2
+        c = 2 * atan2(sqrt(a), sqrt(1 - a))
+        return round(R * c, 1)
+
+    def get_major(self, obj):
+        bi = getattr(obj.profile, "basic_information", None)
+        if not bi:
+            return None
+        data = None
+        if isinstance(bi, dict):
+            data = bi
+        elif isinstance(bi, str):
+            try:
+                parsed = json.loads(bi)
+                if isinstance(parsed, dict):
+                    data = parsed
+            except Exception:
+                data = None
+        if not isinstance(data, dict):
+            return None
+        return (
+            data.get("Program")
+            or data.get("program")
+            or data.get("major")
+            or data.get("Major")
+        )
 
 
 class BlockedUserSerializer(serializers.ModelSerializer):
@@ -256,13 +298,14 @@ class DiscoverySerializer(serializers.ModelSerializer):
     photos = serializers.SerializerMethodField()
     interests = serializers.SerializerMethodField()
     is_super_like_available = serializers.SerializerMethodField()
+    major = serializers.SerializerMethodField()
 
     class Meta:
         model = UserProfile
         fields = [
             "id",
             "user_info",
-            "age",
+            "major",
             "about_section",
             "photos",
             "interests",
@@ -288,6 +331,29 @@ class DiscoverySerializer(serializers.ModelSerializer):
                 or request.user.profile.is_premium
             )
         return False
+
+    def get_major(self, obj):
+        bi = getattr(obj, "basic_information", None)
+        if not bi:
+            return None
+        data = None
+        if isinstance(bi, dict):
+            data = bi
+        elif isinstance(bi, str):
+            try:
+                parsed = json.loads(bi)
+                if isinstance(parsed, dict):
+                    data = parsed
+            except Exception:
+                data = None
+        if not isinstance(data, dict):
+            return None
+        return (
+            data.get("Program")
+            or data.get("program")
+            or data.get("major")
+            or data.get("Major")
+        )
 
 
 class UserPreferencesSerializer(serializers.ModelSerializer):
