@@ -68,9 +68,9 @@ class EmailService:
 
             server.login(settings.EMAIL_HOST_USER, settings.EMAIL_HOST_PASSWORD)
             server.quit()
-            print("✅ SMTP connection OK")
+            logger.info("✅ SMTP connection OK")
         except Exception as e:
-            print("❌ SMTP connection test failed:", e)
+            logger.info("❌ SMTP connection test failed:", e)
             raise
 
     @staticmethod
@@ -556,7 +556,9 @@ class MatchingService:
         last_message_by_user = {}
         for message in message_queryset:
             other_id = (
-                message.recipient_id if message.sender_id == user.id else message.sender_id
+                message.recipient_id
+                if message.sender_id == user.id
+                else message.sender_id
             )
             if other_id in other_user_ids and other_id not in last_message_by_user:
                 last_message_by_user[other_id] = message
@@ -600,9 +602,11 @@ class MatchingService:
                                 last_message.timestamp if last_message else None
                             ),
                             "is_read": last_message.is_read if last_message else None,
-                            "is_from_me": last_message.sender_id == user.id
-                            if last_message
-                            else None,
+                            "is_from_me": (
+                                last_message.sender_id == user.id
+                                if last_message
+                                else None
+                            ),
                         }
                         if last_message
                         else None

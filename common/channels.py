@@ -1,8 +1,10 @@
+import logging
 from urllib.parse import parse_qs
 from channels.db import database_sync_to_async
 from channels.middleware import BaseMiddleware
 import traceback
 
+logger = logging.getLogger(__name__)
 
 class JWTAuthMiddleware(BaseMiddleware):
     """
@@ -26,26 +28,28 @@ class JWTAuthMiddleware(BaseMiddleware):
         scope = dict(scope)
         token = self._extract_token(scope)
 
-        print("🔑 [JWTAuthMiddleware] Extracted token:", token)
+        logging.info("🔑 [JWTAuthMiddleware] Extracted token:", token)
 
         if token:
             try:
                 validated_token = jwt_auth.get_validated_token(token)
                 user = await database_sync_to_async(jwt_auth.get_user)(validated_token)
                 scope["user"] = user
-                print(
+                logger.info(
                     f"✅ [JWTAuthMiddleware] Authenticated user: {user} (id={getattr(user, 'id', None)})"
                 )
             except (InvalidToken, AuthenticationFailed, KeyError) as e:
-                print("❌ [JWTAuthMiddleware] Token validation failed:", str(e))
+                logger.info("❌ [JWTAuthMiddleware] Token validation failed:", str(e))
                 traceback.print_exc()
                 scope["user"] = AnonymousUser()
             except Exception as e:
-                print("🔥 [JWTAuthMiddleware] Unexpected error:", str(e))
+                logger.info("🔥 [JWTAuthMiddleware] Unexpected error:", str(e))
                 traceback.print_exc()
                 scope["user"] = AnonymousUser()
         else:
-            print("⚠️ [JWTAuthMiddleware] No token found in headers or query string.")
+            logger.info(
+                "⚠️ [JWTAuthMiddleware] No token found in headers or query string."
+            )
             scope.setdefault("user", AnonymousUser())
 
         return await super().__call__(scope, receive, send)
@@ -64,10 +68,12 @@ class JWTAuthMiddleware(BaseMiddleware):
                 auth_header = auth_header.decode()
                 if auth_header.lower().startswith("bearer "):
                     token = auth_header.split(" ", 1)[1].strip()
-                    print("📦 [JWTAuthMiddleware] Token found in Authorization header.")
+                    logger.info(
+                        "📦 [JWTAuthMiddleware] Token found in Authorization header."
+                    )
                     return token
             except Exception as e:
-                print(
+                logger.info(
                     "⚠️ [JWTAuthMiddleware] Error decoding authorization header:", str(e)
                 )
                 traceback.print_exc()
@@ -79,12 +85,12 @@ class JWTAuthMiddleware(BaseMiddleware):
                 params = parse_qs(query_string.decode())
                 for key in ("token", "access", "auth"):
                     if key in params and params[key]:
-                        print(
+                        logger.info(
                             f"📦 [JWTAuthMiddleware] Token found in query string with key '{key}'."
                         )
                         return params[key][0]
             except Exception as e:
-                print("⚠️ [JWTAuthMiddleware] Error parsing query string:", str(e))
+                logger.info("⚠️ [JWTAuthMiddleware] Error parsing query string:", str(e))
                 traceback.print_exc()
 
         return None

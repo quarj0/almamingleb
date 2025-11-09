@@ -1,4 +1,7 @@
 from django.core.cache import cache
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class CacheManager:
@@ -13,7 +16,7 @@ class CacheManager:
             cache.set(key, data, timeout=timeout)
             return True
         except Exception as e:
-            print(f"Cache set error: {e}")
+            logger.info(f"Cache set error: {e}")
             return False
 
     @staticmethod
@@ -22,7 +25,7 @@ class CacheManager:
         try:
             return cache.get(key)
         except Exception as e:
-            print(f"Cache get error: {e}")
+            logger.info(f"Cache get error: {e}")
             return None
 
     @staticmethod
@@ -32,7 +35,7 @@ class CacheManager:
             cache.delete(key)
             return True
         except Exception as e:
-            print(f"Cache delete error: {e}")
+            logger.info(f"Cache delete error: {e}")
             return False
 
     @staticmethod
@@ -42,7 +45,7 @@ class CacheManager:
             cache.delete_pattern(pattern)
             return True
         except Exception as e:
-            print(f"Cache pattern delete error: {e}")
+            logger.info(f"Cache pattern delete error: {e}")
             return False
 
     @staticmethod
@@ -64,5 +67,5 @@ class CacheManager:
                 cache.delete(prefix)
             return True
         except Exception as e:
-            print(f"Cache invalidate error: {e}")
+            logger.info(f"Cache invalidate error: {e}")
             return False
