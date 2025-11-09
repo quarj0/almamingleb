@@ -2,17 +2,41 @@ from django.db import models
 from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from matchmaking.models import Match
-from messaging.models import Message
+from messaging.models import Message, MessageAttachment
 from profiles.serializers import BasicUserSerializer
 
 
 User = get_user_model()
 
 
+class MessageAttachmentSerializer(serializers.ModelSerializer):
+    url = serializers.SerializerMethodField()
+    preview = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MessageAttachment
+        fields = ["id", "name", "size", "mime_type", "url", "preview"]
+        read_only_fields = fields
+
+    def get_url(self, obj):
+        url = getattr(obj.file, "url", None)
+        request = self.context.get("request")
+        if not url:
+            return None
+        if request and url.startswith("/"):
+            return request.build_absolute_uri(url)
+        return url
+
+    def get_preview(self, obj):
+        # For now use the same URL; frontend already handles file type detection.
+        return self.get_url(obj)
+
+
 class MessageSerializer(serializers.ModelSerializer):
     sender = BasicUserSerializer(read_only=True)
     recipient = BasicUserSerializer(read_only=True)
     is_from_me = serializers.SerializerMethodField()
+    attachments = MessageAttachmentSerializer(many=True, read_only=True)
 
     class Meta:
         model = Message
@@ -25,6 +49,7 @@ class MessageSerializer(serializers.ModelSerializer):
             "is_read",
             "read_at",
             "is_from_me",
+            "attachments",
         ]
         read_only_fields = ["id", "sender", "timestamp", "is_read", "read_at"]
 
@@ -35,12 +60,19 @@ class MessageSerializer(serializers.ModelSerializer):
 
 class SendMessageSerializer(serializers.Serializer):
     recipient_id = serializers.IntegerField()
-    content = serializers.CharField(max_length=1000)
+    content = serializers.CharField(
+        max_length=1000, allow_blank=True, required=False, default=""
+    )
 
-    def validate_content(self, value):
-        if not value.strip():
+    def validate(self, attrs):
+        request = self.context.get("request")
+        files = request.FILES.getlist("attachments") if request else []
+        content = attrs.get("content", "")
+        trimmed = content.strip()
+        if not trimmed and not files:
             raise serializers.ValidationError("Message cannot be empty.")
-        return value.strip()
+        attrs["content"] = trimmed
+        return attrs
 
     def validate_recipient_id(self, value):
         try:

@@ -1,4 +1,5 @@
 import logging
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status, viewsets
@@ -7,7 +8,7 @@ from rest_framework.response import Response
 from django.utils import timezone
 from django.contrib.auth.models import User
 
-from messaging.models import Message
+from messaging.models import Message, MessageAttachment
 from common.services import MatchingService, NotificationService
 from common.premium import PremiumFeatures
 from common.pagination import StandardResultsSetPagination
@@ -49,7 +50,8 @@ class MessageViewSet(viewsets.ModelViewSet):
                 recipient = User.objects.get(
                     id=serializer.validated_data["recipient_id"]
                 )
-                content = serializer.validated_data["content"]
+                content = serializer.validated_data.get("content", "")
+                files = request.FILES.getlist("attachments")
 
                 if BlockedUser.objects.filter(
                     blocker=request.user, blocked_user=recipient
@@ -67,9 +69,19 @@ class MessageViewSet(viewsets.ModelViewSet):
                         status=status.HTTP_403_FORBIDDEN,
                     )
 
-                message = Message.objects.create(
-                    sender=request.user, recipient=recipient, content=content
-                )
+                with transaction.atomic():
+                    message = Message.objects.create(
+                        sender=request.user, recipient=recipient, content=content
+                    )
+
+                    for uploaded in files:
+                        MessageAttachment.objects.create(
+                            message=message,
+                            file=uploaded,
+                            name=(uploaded.name or "")[:255],
+                            size=getattr(uploaded, "size", 0) or 0,
+                            mime_type=getattr(uploaded, "content_type", "") or "",
+                        )
 
                 NotificationService.create_message_notification(
                     request.user, recipient, content

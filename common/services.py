@@ -25,7 +25,7 @@ import math, random, string, smtplib, logging, ssl, json, requests
 from datetime import timedelta, date
 from decimal import Decimal
 from django.utils import timezone
-from django.db.models import Q, Exists, OuterRef
+from django.db.models import Q, Exists, OuterRef, Count
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.mail import send_mail, EmailMultiAlternatives
@@ -512,8 +512,23 @@ class MatchingService:
     @staticmethod
     def get_user_conversations(user: User):
         """Get all conversations for a user based on their matches"""
-        matches = Match.objects.filter(Q(user1=user) | Q(user2=user))
+        matches = list(
+            Match.objects.filter(Q(user1=user) | Q(user2=user), is_active=True)
+            .select_related("user1__profile", "user2__profile")
+            .order_by("-created_at")
+        )
+
+        if not matches:
+            return []
+
         conversations = []
+        match_lookup = {}
+        other_user_ids = set()
+
+        for match in matches:
+            other_user = match.user2 if match.user1_id == user.id else match.user1
+            other_user_ids.add(other_user.id)
+            match_lookup[other_user.id] = match
 
         blocked_user_ids = set(
             BlockedUser.objects.filter(blocker=user).values_list(
@@ -526,16 +541,45 @@ class MatchingService:
             )
         )
 
-        for match in matches:
-            other_user = match.user2 if match.user1 == user else match.user1
-            last_message = (
-                Message.objects.filter(
-                    Q(sender=user, recipient=other_user)
-                    | Q(sender=other_user, recipient=user)
-                )
-                .order_by("-timestamp")
-                .first()
+        if not other_user_ids:
+            return []
+
+        message_queryset = (
+            Message.objects.filter(
+                Q(sender=user, recipient_id__in=other_user_ids)
+                | Q(recipient=user, sender_id__in=other_user_ids)
             )
+            .select_related("sender", "recipient")
+            .order_by("-timestamp")
+        )
+
+        last_message_by_user = {}
+        for message in message_queryset:
+            other_id = (
+                message.recipient_id if message.sender_id == user.id else message.sender_id
+            )
+            if other_id in other_user_ids and other_id not in last_message_by_user:
+                last_message_by_user[other_id] = message
+            if len(last_message_by_user) == len(other_user_ids):
+                break
+
+        unread_counts = {
+            row["sender_id"]: row["total"]
+            for row in Message.objects.filter(
+                recipient=user,
+                sender_id__in=other_user_ids,
+                is_read=False,
+            )
+            .values("sender_id")
+            .annotate(total=Count("id"))
+        }
+
+        for other_id in other_user_ids:
+            match = match_lookup.get(other_id)
+            if not match:
+                continue
+            other_user = match.user2 if match.user1_id == user.id else match.user1
+            last_message = last_message_by_user.get(other_id)
 
             other_user_payload = BasicUserSerializer(
                 other_user, context={"request": None}
@@ -556,12 +600,16 @@ class MatchingService:
                                 last_message.timestamp if last_message else None
                             ),
                             "is_read": last_message.is_read if last_message else None,
+                            "is_from_me": last_message.sender_id == user.id
+                            if last_message
+                            else None,
                         }
                         if last_message
                         else None
                     ),
-                    "is_blocked_by_me": other_user.id in blocked_user_ids,
-                    "has_blocked_me": other_user.id in blocked_me_ids,
+                    "is_blocked_by_me": other_id in blocked_user_ids,
+                    "has_blocked_me": other_id in blocked_me_ids,
+                    "unread_count": unread_counts.get(other_id, 0),
                 }
             )
 
