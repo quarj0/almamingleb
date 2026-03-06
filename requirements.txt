@@ -14,7 +14,7 @@ cryptography==46.0.3
 daphne==4.2.1
 dj-database-url==3.0.1
 Django==5.2.12
-django-allauth==65.13.0
+django-allauth==65.14.1
 django-cloudinary-storage==0.3.0
 django-cors-headers==4.7.0
 django-environ==0.12.0
