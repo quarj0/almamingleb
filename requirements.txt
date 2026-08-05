@@ -10,7 +10,7 @@ channels_redis==4.3.0
 charset-normalizer==3.4.2
 cloudinary==1.44.1
 constantly==23.10.4
-cryptography==48.0.1
+cryptography==50.0.0
 daphne==4.2.2
 dj-database-url==3.0.1
 Django==5.2.15
