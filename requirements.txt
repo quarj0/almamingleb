@@ -25,7 +25,7 @@ djangorestframework==3.16.0
 djangorestframework_simplejwt==5.5.1
 gunicorn==23.0.0
 h2==4.3.0
-hpack==4.1.0
+hpack==4.2.0
 hyperframe==6.1.0
 hyperlink==21.0.0
 idna==3.15
