@@ -1,4 +1,4 @@
-# Flirts - University Dating Website
+# Flirts - University Networking Website
 
 Flirts is a university connection-like website designed to connect students within the same or outside university community. It facilitates social interactions, collaboration, and networking among university students.
 
