@@ -382,7 +382,7 @@ def session_payload(student: Student):
                 "week": "next" if plan.opens_on and plan.opens_on > today else "this",
                 "phase": plan.phase or "open",
                 "plusOnly": plan.plus_only,
-                "attendees": attendee_ids if show_names else [],
+                "attendees": attendee_ids if show_names or (plan.phase == "after" and str(student.id) in attendee_ids) else [],
                 "count": len(attendee_ids),
                 "hostId": str(plan.host_id) if plan.host_id else "",
             }

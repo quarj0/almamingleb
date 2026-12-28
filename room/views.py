@@ -2,11 +2,13 @@ import re
 import secrets
 import uuid
 from datetime import timedelta
+from urllib.parse import urlparse
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
+from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
@@ -398,6 +400,17 @@ class JoinCircleView(APIView):
         return Response(result, status=200 if result["ok"] else 400)
 
 
+def paystack_callback(request):
+    offered = (request.data.get("callbackUrl") or "").strip()
+    parsed = urlparse(offered)
+    if parsed.scheme in {"http", "https"} and parsed.netloc and parsed.path.rstrip("/").endswith("/campus/plus"):
+        return offered.split("?")[0]
+    origin = (request.headers.get("Origin") or "").strip().rstrip("/")
+    if origin.startswith("http://") or origin.startswith("https://"):
+        return f"{origin}/campus/plus"
+    return f"{settings.FRONTEND_URL.rstrip('/')}/campus/plus"
+
+
 class CheckoutView(APIView):
     permission_classes = [IsAuthenticated]
 
@@ -422,7 +435,7 @@ class CheckoutView(APIView):
             amount_pesewas=amount,
             phone=phone,
         )
-        callback = request.data.get("callbackUrl") or f"{settings.FRONTEND_URL.rstrip('/')}/campus/plus"
+        callback = paystack_callback(request)
         started = initialize_transaction(
             email=me.user.email,
             amount=amount,
@@ -463,6 +476,17 @@ class PasswordResetRequestView(APIView):
         if student:
             code = f"{secrets.randbelow(1_000_000):06d}"
             PasswordReset.objects.create(email=student.user.email, code=code, expires_at=timezone.now() + timedelta(minutes=15))
+            try:
+                send_mail(
+                    "Your Alma Mingle reset code",
+                    f"Your reset code is {code}. It expires in 15 minutes.\n\nIf you did not ask for this, you can ignore this email.",
+                    settings.EMAIL_HOST_USER,
+                    [student.user.email],
+                    fail_silently=False,
+                )
+            except Exception:
+                if not settings.DEBUG:
+                    return Response({"ok": False, "error": "Could not send the reset code. Try again in a minute."}, status=502)
             if settings.DEBUG:
                 payload["code"] = code
         return Response(payload)

@@ -49,6 +49,10 @@ class RoomApiTests(TestCase):
         self.assertNotIn("highlife", board)
         self.assertEqual(board["film-knust"]["attendees"], [])
         self.assertEqual(board["next-highlife"]["week"], "next")
+        self.client.post("/api/room/plans/shore-after/going/", {}, format="json")
+        after = {row["id"]: row for row in self.client.get("/api/room/session/").json()["planBoard"]}
+        self.assertIn(session["me"]["id"], after["shore-after"]["attendees"])
+        self.assertEqual(after["film-knust"]["attendees"], [])
         self.assertIn("cyber", {row["id"] for row in session["circleBoard"]})
         self.assertEqual(session["swipeBudget"], 19)
         self.assertEqual(session["hosted"], [])
