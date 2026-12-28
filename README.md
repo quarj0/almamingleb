@@ -1,3 +1,33 @@
+# Alma Mingle backend
+
+Django API for the campus room. Accounts, profiles, mutual chat, plans, circles, reports, and Paystack stay here. The old Flirts coin shop is still in the tree and is not used by the new room.
+
+Paystack charges Alma Plus at GHS 29 (2900 pesewas) and Alma Premium at GHS 59 (5900 pesewas), in GHS, by mobile money or card. The plan turns on only after a signed `charge.success` webhook. A repeated webhook does not add a second month.
+
+## Room API
+
+All routes are under `/api/room/`. Send `Authorization: Bearer <access>` except join, login, and the webhook.
+
+| Method | Path | What it does |
+|---|---|---|
+| POST | `/api/room/join/` | Create an 18+ account and return tokens |
+| POST | `/api/room/login/` | Username or email, plus password |
+| GET, PATCH | `/api/room/me/` | Profile and onboarding |
+| GET | `/api/room/people/` | Onboarded students, excluding blocks |
+| POST | `/api/room/people/<id>/choice/` | `like`, `pass`, or `super` |
+| POST | `/api/room/people/<id>/block/` | Block |
+| POST | `/api/room/people/<id>/report/` | Report, keep a text copy, and block |
+| GET | `/api/room/reports/` | Copies kept for the signed-in student |
+| GET, POST | `/api/room/messages/` | Mutual chat. Eight messages a minute |
+| GET, POST | `/api/room/plans/` | List plans, or host one |
+| POST | `/api/room/plans/<id>/going/` | I'll be there |
+| GET, POST | `/api/room/circles/` | List circles, or start one |
+| POST | `/api/room/circles/<id>/join/` | Join or leave |
+| POST | `/api/room/checkout/` | Start Paystack. Body: `{ "plan": "plus" \| "premium", "phone": "024…" }` |
+| POST | `/api/room/paystack/webhook/` | Paystack signature, `x-paystack-signature` |
+
+Set `PAYSTACK_SECRET_KEY` and point the Paystack webhook at `https://<host>/api/room/paystack/webhook/`.
+
 # Flirts - University Networking Website
 
 Flirts is a university connection-like website designed to connect students within the same or outside university community. It facilitates social interactions, collaboration, and networking among university students.

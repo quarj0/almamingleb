@@ -55,6 +55,7 @@ INSTALLED_APPS = [
     "premium",
     "payment",
     "campus",
+    "room",
 ]
 
 MIDDLEWARE = [

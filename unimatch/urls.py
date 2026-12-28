@@ -26,4 +26,5 @@ urlpatterns = [
     ),
     # Campus features
     path("campus/", include("campus.urls")),
+    path("api/room/", include("room.urls")),
 ]
