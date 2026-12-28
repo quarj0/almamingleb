@@ -147,6 +147,14 @@ class CircleMember(models.Model):
         constraints = [models.UniqueConstraint(fields=["circle", "student"], name="room_circle_once")]
 
 
+class PasswordReset(models.Model):
+    email = models.EmailField()
+    code = models.CharField(max_length=6)
+    expires_at = models.DateTimeField()
+    used = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class Charge(models.Model):
     PLUS = "plus"
     PREMIUM = "premium"

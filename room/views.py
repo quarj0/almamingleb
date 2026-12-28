@@ -1,7 +1,11 @@
+import secrets
 import uuid
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -9,7 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from room.models import Charge, ChatMessage, Circle, Plan, Student
+from room.models import Charge, ChatMessage, Circle, PasswordReset, Plan, Student
 from room.paystack import PRICES, initialize_transaction, signature_ok
 from room.services import (
     age_of,
@@ -360,6 +364,59 @@ class CheckoutView(APIView):
             charge.save(update_fields=["status"])
             return Response(started, status=502)
         return Response({"ok": True, "reference": reference, "authorization_url": started["authorization_url"], "amount": amount, "currency": "GHS"})
+
+
+class DeleteAccountView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        student = current_student(request)
+        if not student:
+            return Response({"ok": False, "error": "This account is not in the campus room."}, status=404)
+        username = (request.data.get("username") or "").strip().lower()
+        if username != student.user.username:
+            return Response({"ok": False, "error": "Type your username exactly to confirm."}, status=400)
+        student.user.delete()
+        return Response({"ok": True})
+
+
+class PasswordResetRequestView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        email = (request.data.get("email") or "").strip().lower()
+        if not email:
+            return Response({"ok": False, "error": "Enter the email on the account."}, status=400)
+        student = Student.objects.select_related("user").filter(user__email__iexact=email).first()
+        payload = {"ok": True}
+        if student:
+            code = f"{secrets.randbelow(1_000_000):06d}"
+            PasswordReset.objects.create(email=student.user.email, code=code, expires_at=timezone.now() + timedelta(minutes=15))
+            if settings.DEBUG:
+                payload["code"] = code
+        return Response(payload)
+
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        email = (request.data.get("email") or "").strip().lower()
+        code = (request.data.get("code") or "").strip()
+        password = request.data.get("password") or ""
+        reset = PasswordReset.objects.filter(email__iexact=email, code=code, used=False, expires_at__gt=timezone.now()).order_by("-id").first()
+        user = User.objects.filter(email__iexact=email).first()
+        if not reset or not user:
+            return Response({"ok": False, "error": "That code is not valid."}, status=400)
+        try:
+            validate_password(password, user)
+        except ValidationError as exc:
+            return Response({"ok": False, "error": " ".join(exc.messages)}, status=400)
+        user.set_password(password)
+        user.save(update_fields=["password"])
+        reset.used = True
+        reset.save(update_fields=["used"])
+        return Response({"ok": True})
 
 
 class PaystackWebhookView(APIView):

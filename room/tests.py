@@ -139,3 +139,30 @@ class RoomApiTests(TestCase):
         self.assertEqual(second_try.status_code, 400)
         self.assertEqual(Choice.objects.filter(student=student, decision=Choice.SUPER).count(), 1)
         self.assertEqual(ChatMessage.objects.count(), 0)
+
+    @override_settings(DEBUG=True)
+    def test_password_reset_and_delete_replace_the_old_auth_api(self):
+        joined = join(self.client, "esi").json()
+        asked = self.client.post("/api/room/password/reset/", {"email": "esi@campus.test"}, format="json")
+        self.assertTrue(asked.json()["ok"])
+        code = asked.json()["code"]
+        saved = self.client.post(
+            "/api/room/password/reset/confirm/",
+            {"email": "esi@campus.test", "code": code, "password": "campus-pass-2"},
+            format="json",
+        )
+        self.assertTrue(saved.json()["ok"])
+        signed = self.client.post("/api/room/login/", {"email": "esi@campus.test", "password": "campus-pass-2"}, format="json")
+        self.assertEqual(signed.status_code, 200)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {joined['access']}")
+        wrong = self.client.post("/api/room/me/delete/", {"username": "nope"}, format="json")
+        self.assertEqual(wrong.status_code, 400)
+        gone = self.client.post("/api/room/me/delete/", {"username": "esi"}, format="json")
+        self.assertTrue(gone.json()["ok"])
+        self.assertFalse(Student.objects.filter(id=joined["me"]["id"]).exists())
+        missing = self.client.get("/auth/login/")
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(self.client.get("/payment/coin-packages/").status_code, 404)
+        self.assertEqual(self.client.get("/account/swipe/like/").status_code, 404)
+        self.assertEqual(self.client.get("/premium/").status_code, 404)
+        self.assertEqual(self.client.get("/campus/events/").status_code, 404)
