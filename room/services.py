@@ -363,6 +363,45 @@ def session_payload(student: Student):
                 "members": [str(row.student_id) for row in circle.memberships.all()],
             }
         )
+    show_names = student.has_plus()
+    plan_board = []
+    for plan in Plan.objects.prefetch_related("rsvps").order_by("title"):
+        attendee_ids = [str(row.student_id) for row in plan.rsvps.all()]
+        plan_board.append(
+            {
+                "id": plan.slug or str(plan.id),
+                "title": plan.title,
+                "campus": plan.campus,
+                "when": plan.when_label,
+                "place": plan.place,
+                "lit": plan.lit,
+                "leave": plan.leave_by,
+                "kind": plan.kind,
+                "spots": plan.spots,
+                "detail": plan.detail or plan.leave_by,
+                "week": "next" if plan.opens_on and plan.opens_on > today else "this",
+                "phase": plan.phase or "open",
+                "plusOnly": plan.plus_only,
+                "attendees": attendee_ids if show_names else [],
+                "count": len(attendee_ids),
+                "hostId": str(plan.host_id) if plan.host_id else "",
+            }
+        )
+    circle_board = []
+    for circle in Circle.objects.prefetch_related("memberships").order_by("title"):
+        member_ids = [str(row.student_id) for row in circle.memberships.all()]
+        circle_board.append(
+            {
+                "id": circle.slug or str(circle.id),
+                "title": circle.title,
+                "detail": circle.detail,
+                "members": member_ids if show_names else [],
+                "count": len(member_ids),
+                "hostId": str(circle.host_id) if circle.host_id else "",
+                "campus": circle.campus,
+                "subject": circle.subject,
+            }
+        )
     now = timezone.now()
     holds = [
         {
@@ -416,6 +455,8 @@ def session_payload(student: Student):
         "footprints": footprints,
         "hosted": hosted,
         "started": started,
+        "planBoard": plan_board,
+        "circleBoard": circle_board,
         "holds": holds,
         "marks": marks,
         "swipeBudget": max(0, cap - (counter.choices if counter else 0)),
