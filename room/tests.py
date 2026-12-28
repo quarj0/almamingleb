@@ -259,3 +259,13 @@ class RoomApiTests(TestCase):
         self.assertEqual(sent.status_code, 200)
         session = self.client.get("/api/room/session/").json()
         self.assertIn(second["me"]["id"], session["mutuals"])
+
+    def test_a_huge_profile_photo_is_refused(self):
+        joined = join(self.client, "ama4").json()
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {joined['access']}")
+        self.client.patch("/api/room/me/", {"university": "KNUST", "course": "Chemistry", "year": "Year 2", "dob": "2003-02-02"}, format="json")
+        huge = self.client.patch("/api/room/me/", {"photo": "x" * 500_001}, format="json")
+        self.assertEqual(huge.status_code, 400)
+        self.assertIn("smaller photo", huge.json()["error"])
+        kept = self.client.patch("/api/room/me/", {"photo": "data:image/jpeg;base64,abc"}, format="json")
+        self.assertEqual(kept.status_code, 200)

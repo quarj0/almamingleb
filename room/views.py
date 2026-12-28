@@ -172,7 +172,10 @@ class MeView(APIView):
         if "answer" in request.data:
             student.answer = (request.data.get("answer") or "").strip()
         if "photo" in request.data:
-            student.photo = request.data.get("photo") or ""
+            photo = request.data.get("photo") or ""
+            if len(photo) > 500_000:
+                return Response({"ok": False, "error": "Use a smaller photo."}, status=400)
+            student.photo = photo
         if "passions" in request.data:
             raw = request.data.get("passions") or []
             if isinstance(raw, list):

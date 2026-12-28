@@ -122,6 +122,8 @@ def send_message(sender: Student, recipient: Student, *, body, kind, media, dura
         return {"ok": False, "error": "Write something first."}
     if kind != ChatMessage.TEXT and not media:
         return {"ok": False, "error": "Attach the photo or voice note."}
+    if kind == "image" and media and len(media) > 500_000:
+        return {"ok": False, "error": "Use a smaller photo."}
     if media and len(media) > 2_000_000:
         return {"ok": False, "error": "That file is too large."}
     message = ChatMessage.objects.create(
