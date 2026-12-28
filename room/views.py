@@ -15,7 +15,21 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from room.models import Charge, ChatMessage, Circle, Going, PasswordReset, Plan, ProfileView, Save, Student, ThreadFlag
+from room.models import (
+    Block,
+    Charge,
+    ChatMessage,
+    Choice,
+    Circle,
+    Going,
+    PasswordReset,
+    Plan,
+    ProfileView,
+    Report,
+    Save,
+    Student,
+    ThreadFlag,
+)
 from room.paystack import PRICES, initialize_transaction, signature_ok
 from room.services import (
     age_of,
@@ -33,6 +47,7 @@ from room.services import (
     record_view,
     rewind,
     send_message,
+    session_payload,
     set_thread_flag,
     start_circle,
     toggle_going,
@@ -83,14 +98,16 @@ class JoinView(APIView):
         email = (request.data.get("email") or "").strip().lower()
         password = request.data.get("password") or ""
         dob = request.data.get("dob") or ""
-        if not all([name, username, email, password, dob]):
-            return Response({"ok": False, "error": "Name, username, email, password, and date of birth are required."}, status=400)
-        try:
-            born = timezone.datetime.strptime(dob, "%Y-%m-%d").date()
-        except ValueError:
-            return Response({"ok": False, "error": "Use a real date of birth."}, status=400)
-        if age_of(born) < 18:
-            return Response({"ok": False, "error": "Alma is for students who are 18 or older."}, status=400)
+        if not all([name, username, email, password]):
+            return Response({"ok": False, "error": "Name, username, email, and password are required."}, status=400)
+        born = None
+        if dob:
+            try:
+                born = timezone.datetime.strptime(dob, "%Y-%m-%d").date()
+            except ValueError:
+                return Response({"ok": False, "error": "Use a real date of birth."}, status=400)
+            if age_of(born) < 18:
+                return Response({"ok": False, "error": "Alma is for students who are 18 or older."}, status=400)
         if User.objects.filter(username=username).exists() or User.objects.filter(email__iexact=email).exists():
             return Response({"ok": False, "error": "That username or email is already in use."}, status=400)
         user = User.objects.create_user(username=username, email=email, password=password)
@@ -154,6 +171,16 @@ class MeView(APIView):
             student.answer = (request.data.get("answer") or "").strip()
         if "photo" in request.data:
             student.photo = request.data.get("photo") or ""
+        if "passions" in request.data:
+            raw = request.data.get("passions") or []
+            if isinstance(raw, list):
+                student.passions = [str(item).strip() for item in raw if str(item).strip()][:12]
+        if "sound" in request.data:
+            student.sound = bool(request.data.get("sound"))
+        if isinstance(request.data.get("emailNotices"), dict):
+            student.email_notices = request.data.get("emailNotices")
+        if isinstance(request.data.get("pushNotices"), dict):
+            student.push_notices = request.data.get("pushNotices")
         student.onboarded = True
         student.save()
         return Response({"ok": True, "me": me_payload(student)})
@@ -585,6 +612,16 @@ class MarkView(APIView):
             return Response({"ok": False, "error": "That window has closed."}, status=404)
         result = mark_person(me, plan, other)
         return Response(result, status=200 if result["ok"] else 400)
+
+
+class SessionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        me = current_student(request)
+        if not me:
+            return Response({"ok": False, "error": "This account is not in the campus room."}, status=404)
+        return Response(session_payload(me))
 
 
 class InsightsView(APIView):

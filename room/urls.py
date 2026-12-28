@@ -1,5 +1,7 @@
 from django.urls import path
 
+from rest_framework_simplejwt.views import TokenRefreshView
+
 from room.views import (
     BlockView,
     BoostView,
@@ -26,6 +28,7 @@ from room.views import (
     ReportView,
     RewindView,
     SaveView,
+    SessionView,
     ThreadView,
     VisitView,
 )
@@ -33,6 +36,8 @@ from room.views import (
 urlpatterns = [
     path("join/", JoinView.as_view()),
     path("login/", LoginView.as_view()),
+    path("token/refresh/", TokenRefreshView.as_view()),
+    path("session/", SessionView.as_view()),
     path("me/", MeView.as_view()),
     path("me/delete/", DeleteAccountView.as_view()),
     path("me/password/", PasswordChangeView.as_view()),

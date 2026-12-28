@@ -25,7 +25,29 @@ class RoomApiTests(TestCase):
     def setUp(self):
         self.client = APIClient()
 
-    def test_under_eighteen_cannot_join(self):
+    def test_join_without_a_birthday_can_load_a_session(self):
+        response = self.client.post(
+            "/api/room/join/",
+            {"name": "Ama Mensah", "username": "amalive", "email": "amalive@campus.test", "password": "campus-pass-1"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {response.json()['access']}")
+        other = join(APIClient(), "kojo2").json()
+        self.client.patch("/api/room/me/", {"university": "KNUST", "course": "Chemistry", "year": "Year 2", "dob": "2003-02-02"}, format="json")
+        APIClient().credentials()
+        second = APIClient()
+        second.credentials(HTTP_AUTHORIZATION=f"Bearer {other['access']}")
+        second.patch("/api/room/me/", {"university": "KNUST", "course": "Chemistry", "year": "Year 2", "dob": "2002-02-02"}, format="json")
+        self.client.post(f"/api/room/people/{other['me']['id']}/choice/", {"decision": "like"}, format="json")
+        second.post(f"/api/room/people/{response.json()['me']['id']}/choice/", {"decision": "like"}, format="json")
+        session = self.client.get("/api/room/session/").json()
+        self.assertIn(other["me"]["id"], session["mutuals"])
+        self.assertTrue(session["me"]["onboarded"])
+        self.assertEqual(session["swipeBudget"], 19)
+        self.assertEqual(session["hosted"], [])
+        self.assertEqual(session["started"], [])
+        self.assertEqual(session["admirerCount"], 0)
         response = join(self.client, "young", "2014-05-01")
         self.assertEqual(response.status_code, 400)
         self.assertIn("18", response.json()["error"])

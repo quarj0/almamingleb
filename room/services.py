@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from room.catalog import CIRCLES, PLANS
@@ -73,6 +74,12 @@ def me_payload(student: Student):
         "premium": student.has_premium(),
         "plusUntil": student.plus_until.isoformat() if student.plus_until else None,
         "premiumUntil": student.premium_until.isoformat() if student.premium_until else None,
+        "hostedMonth": student.hosted_month,
+        "hostedWeek": student.hosted_on.isoformat() if student.hosted_on else "",
+        "circleMonth": student.circle_month,
+        "sound": student.sound,
+        "emailNotices": student.email_notices or {},
+        "pushNotices": student.push_notices or {},
     }
 
 
@@ -277,6 +284,149 @@ def grant_plan(student: Student, plan: str):
     base = student.plus_until if student.plus_until and student.plus_until > now else now
     student.plus_until = base + period
     student.save(update_fields=["plus_until"])
+
+
+def session_payload(student: Student):
+    ensure_catalog()
+    today = timezone.localdate()
+    blocked_ids = set(Block.objects.filter(student=student).values_list("other_id", flat=True))
+    blocked_ids.update(Block.objects.filter(other=student).values_list("student_id", flat=True))
+    others = [
+        person
+        for person in Student.objects.select_related("user").exclude(id=student.id).filter(onboarded=True)
+        if person.id not in blocked_ids
+    ]
+    others.sort(key=lambda person: (0 if person.boosted_on == today else 1, person.name.lower()))
+    yes = (Choice.LIKE, Choice.SUPER)
+    likes = [str(row.other_id) for row in Choice.objects.filter(student=student, decision__in=yes)]
+    like_set = set(likes)
+    passes = [str(row.other_id) for row in Choice.objects.filter(student=student, decision=Choice.PASS)]
+    recent_passes = [
+        str(row.other_id)
+        for row in Choice.objects.filter(student=student, decision=Choice.PASS).order_by("-at")[:5]
+    ]
+    incoming_ids = [str(row.student_id) for row in Choice.objects.filter(other=student, decision__in=yes)]
+    incoming_set = set(incoming_ids)
+    messages = []
+    for message in ChatMessage.objects.filter(Q(sender=student) | Q(recipient=student)).order_by("at"):
+        other = message.recipient_id if message.sender_id == student.id else message.sender_id
+        messages.append(
+            {
+                "id": str(message.id),
+                "withId": str(other),
+                "fromId": str(message.sender_id),
+                "body": message.body,
+                "at": message.at.isoformat(),
+                "kind": message.kind,
+                "media": message.media or None,
+                "durationMs": message.duration_ms,
+            }
+        )
+    flags = list(ThreadFlag.objects.filter(student=student))
+    reports = [
+        {
+            "personId": str(report.other_id),
+            "reason": report.reason,
+            "note": report.note,
+            "at": report.at.isoformat(),
+            "thread": report.thread,
+        }
+        for report in Report.objects.filter(student=student).order_by("-at")
+    ]
+    cap = PREMIUM_CAP if student.has_premium() else PLUS_CAP if student.has_plus() else FREE_CAP
+    counter = DayCounter.objects.filter(student=student, day=today).first()
+    hosted = [
+        {
+            "id": str(plan.id),
+            "title": plan.title,
+            "campus": plan.campus,
+            "when": plan.when_label,
+            "place": plan.place,
+            "lit": plan.lit,
+            "leave": plan.leave_by,
+            "kind": plan.kind,
+            "spots": plan.spots,
+            "hostId": str(plan.host_id) if plan.host_id else "",
+        }
+        for plan in Plan.objects.filter(catalog=False).order_by("title")
+    ]
+    started = []
+    for circle in Circle.objects.filter(catalog=False).prefetch_related("memberships").order_by("title"):
+        started.append(
+            {
+                "id": str(circle.id),
+                "title": circle.title,
+                "detail": circle.detail,
+                "hostId": str(circle.host_id) if circle.host_id else "",
+                "campus": circle.campus,
+                "subject": circle.subject,
+                "members": [str(row.student_id) for row in circle.memberships.all()],
+            }
+        )
+    now = timezone.now()
+    holds = [
+        {
+            "planId": hold.plan.slug or str(hold.plan_id),
+            "personId": str(hold.student_id),
+            "until": hold.until.isoformat(),
+        }
+        for hold in SeatHold.objects.filter(until__gt=now).select_related("plan")
+    ]
+    marks = [
+        {
+            "planId": mark.plan.slug or str(mark.plan_id),
+            "fromId": str(mark.source_id),
+            "toId": str(mark.target_id),
+        }
+        for mark in EventMark.objects.filter(Q(source=student) | Q(target=student)).select_related("plan")
+    ]
+    received = ProfileView.objects.filter(person=student, quiet=False).order_by("-at")
+    views = [
+        {"personId": str(row.viewer_id) if student.has_plus() else "", "at": row.at.isoformat()}
+        for row in received
+    ]
+    footprints = [
+        {"personId": str(row.person_id), "at": row.at.isoformat()}
+        for row in ProfileView.objects.filter(viewer=student, quiet=False).order_by("-at")
+    ]
+    saved_rows = list(Save.objects.filter(other=student))
+    super_rows = list(Choice.objects.filter(other=student, decision=Choice.SUPER))
+    return {
+        "ok": True,
+        "me": me_payload(student),
+        "people": [public_student(person) for person in others],
+        "likes": likes,
+        "passes": passes,
+        "mutuals": [person_id for person_id in likes if person_id in incoming_set],
+        "saved": [str(row.other_id) for row in Save.objects.filter(student=student)],
+        "blocked": [str(item) for item in blocked_ids],
+        "messages": messages,
+        "going": [plan.slug or str(plan.id) for plan in Plan.objects.filter(rsvps__student=student)],
+        "circles": [circle.slug or str(circle.id) for circle in Circle.objects.filter(memberships__student=student)],
+        "muted": [str(flag.other_id) for flag in flags if flag.muted],
+        "archived": [str(flag.other_id) for flag in flags if flag.archived],
+        "reports": reports,
+        "admirers": incoming_ids if student.has_plus() else [],
+        "admirerCount": len([person_id for person_id in incoming_ids if person_id not in like_set]),
+        "savedBy": [str(row.student_id) for row in saved_rows] if student.has_premium() else [],
+        "savedCount": len(saved_rows),
+        "supers": [str(row.student_id) for row in super_rows] if student.has_plus() else [],
+        "superCount": len(super_rows),
+        "views": views,
+        "footprints": footprints,
+        "hosted": hosted,
+        "started": started,
+        "holds": holds,
+        "marks": marks,
+        "swipeBudget": max(0, cap - (counter.choices if counter else 0)),
+        "swipeDay": today.isoformat(),
+        "boostedDay": student.boosted_on.isoformat() if student.boosted_on else "",
+        "superDay": student.super_on.isoformat() if student.super_on else "",
+        "rewindsDay": today.isoformat() if counter else "",
+        "rewindsUsed": counter.rewinds if counter else 0,
+        "lastPass": recent_passes[0] if recent_passes else None,
+        "passStack": recent_passes,
+    }
 
 
 def ensure_catalog():
