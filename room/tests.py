@@ -240,3 +240,22 @@ class RoomApiTests(TestCase):
         hidden = other.get("/api/room/insights/").json()
         self.assertEqual(hidden["admirers"], [])
         self.assertGreaterEqual(hidden["admirerCount"], 1)
+
+    def test_mutual_mark_opens_a_chat_without_a_like(self):
+        first = join(self.client, "ama3").json()
+        second_client = APIClient()
+        second = join(second_client, "kojo3").json()
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {first['access']}")
+        second_client.credentials(HTTP_AUTHORIZATION=f"Bearer {second['access']}")
+        plan = "shore-after"
+        self.client.post(f"/api/room/plans/{plan}/going/", {}, format="json")
+        second_client.post(f"/api/room/plans/{plan}/going/", {}, format="json")
+        blocked = self.client.post("/api/room/messages/", {"personId": second["me"]["id"], "body": "too soon"}, format="json")
+        self.assertEqual(blocked.status_code, 400)
+        self.client.post(f"/api/room/plans/{plan}/mark/", {"personId": second["me"]["id"]}, format="json")
+        marked = second_client.post(f"/api/room/plans/{plan}/mark/", {"personId": first["me"]["id"]}, format="json")
+        self.assertTrue(marked.json()["mutual"])
+        sent = self.client.post("/api/room/messages/", {"personId": second["me"]["id"], "body": "The film was short."}, format="json")
+        self.assertEqual(sent.status_code, 200)
+        session = self.client.get("/api/room/session/").json()
+        self.assertIn(second["me"]["id"], session["mutuals"])

@@ -45,6 +45,14 @@ def mutual(a: Student, b: Student) -> bool:
     return mine and theirs
 
 
+def marked_each_other(a: Student, b: Student) -> bool:
+    return EventMark.objects.filter(source=a, target=b).exists() and EventMark.objects.filter(source=b, target=a).exists()
+
+
+def can_talk(a: Student, b: Student) -> bool:
+    return mutual(a, b) or marked_each_other(a, b)
+
+
 def public_student(student: Student):
     return {
         "id": str(student.id),
@@ -105,7 +113,7 @@ def send_message(sender: Student, recipient: Student, *, body, kind, media, dura
         return {"ok": False, "error": "Pick someone else."}
     if blocked(sender, recipient):
         return {"ok": False, "error": "This conversation is closed."}
-    if not mutual(sender, recipient):
+    if not can_talk(sender, recipient):
         return {"ok": False, "error": "Messages open after you both say yes."}
     since = timezone.now() - timedelta(seconds=60)
     if ChatMessage.objects.filter(sender=sender, at__gte=since).count() >= 8:
@@ -430,13 +438,19 @@ def session_payload(student: Student):
     ]
     saved_rows = list(Save.objects.filter(other=student))
     super_rows = list(Choice.objects.filter(other=student, decision=Choice.SUPER))
+    mutual_ids = [person_id for person_id in likes if person_id in incoming_set]
+    marked_ids = set(EventMark.objects.filter(source=student).values_list("target_id", flat=True))
+    for other_id in EventMark.objects.filter(target=student, source_id__in=marked_ids).values_list("source_id", flat=True):
+        person_id = str(other_id)
+        if person_id not in mutual_ids:
+            mutual_ids.append(person_id)
     return {
         "ok": True,
         "me": me_payload(student),
         "people": [public_student(person) for person in others],
         "likes": likes,
         "passes": passes,
-        "mutuals": [person_id for person_id in likes if person_id in incoming_set],
+        "mutuals": mutual_ids,
         "saved": [str(row.other_id) for row in Save.objects.filter(student=student)],
         "blocked": [str(item) for item in blocked_ids],
         "messages": messages,
