@@ -28,6 +28,9 @@ All routes are under `/api/room/`. Send `Authorization: Bearer <access>` except 
 | POST | `/api/room/circles/<id>/join/` | Join or leave |
 | POST | `/api/room/checkout/` | Start Paystack. Body: `{ "plan": "plus" \| "premium", "phone": "024…" }` |
 | POST | `/api/room/paystack/webhook/` | Paystack signature, `x-paystack-signature` |
+| POST | `/api/room/rewind/` and `/api/room/boost/` | Plus tools. Premium gets five rewinds |
+| GET | `/api/room/inbox/` and `/api/room/insights/` | Chats, and counts for views, interest, and saves |
+| POST | `/api/room/plans/<id>/mark/` | After a plan, mark one person who went |
 
 Set `PAYSTACK_SECRET_KEY` and point the Paystack webhook at `https://<host>/api/room/paystack/webhook/`.
 

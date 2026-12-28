@@ -1,3 +1,4 @@
+import re
 import secrets
 import uuid
 from datetime import timedelta
@@ -7,26 +8,35 @@ from django.contrib.auth import authenticate, get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.utils import timezone
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from room.models import Charge, ChatMessage, Circle, PasswordReset, Plan, Student
+from room.models import Charge, ChatMessage, Circle, Going, PasswordReset, Plan, ProfileView, Save, Student, ThreadFlag
 from room.paystack import PRICES, initialize_transaction, signature_ok
 from room.services import (
     age_of,
     blocked,
+    boost,
+    cancel_plan,
     choose,
+    ensure_catalog,
     file_report,
     host_plan,
     join_circle,
+    mark_person,
     me_payload,
     public_student,
+    record_view,
+    rewind,
     send_message,
+    set_thread_flag,
     start_circle,
     toggle_going,
+    toggle_save,
     grant_plan,
 )
 
@@ -36,6 +46,28 @@ User = get_user_model()
 def tokens_for(user):
     refresh = RefreshToken.for_user(user)
     return {"access": str(refresh.access_token), "refresh": str(refresh)}
+
+
+def find_plan(key):
+    ensure_catalog()
+    plan = Plan.objects.filter(slug=key).first()
+    if plan:
+        return plan
+    try:
+        return Plan.objects.filter(id=key).first()
+    except (ValueError, ValidationError):
+        return None
+
+
+def find_circle(key):
+    ensure_catalog()
+    circle = Circle.objects.filter(slug=key).first()
+    if circle:
+        return circle
+    try:
+        return Circle.objects.filter(id=key).first()
+    except (ValueError, ValidationError):
+        return None
 
 
 def current_student(request):
@@ -134,7 +166,14 @@ class PeopleView(APIView):
         me = current_student(request)
         if not me:
             return Response({"ok": False, "error": "Finish joining first."}, status=404)
-        people = Student.objects.select_related("user").exclude(id=me.id).filter(onboarded=True)
+        today = timezone.localdate()
+        people = (
+            Student.objects.select_related("user")
+            .exclude(id=me.id)
+            .filter(onboarded=True)
+            .annotate(rank=Case(When(boosted_on=today, then=Value(0)), default=Value(1), output_field=IntegerField()))
+            .order_by("rank", "name")
+        )
         listed = [public_student(person) for person in people if not blocked(me, person)]
         return Response({"ok": True, "people": listed})
 
@@ -244,6 +283,7 @@ class PlansView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        ensure_catalog()
         me = current_student(request)
         if not me:
             return Response({"ok": False, "error": "Finish joining first."}, status=404)
@@ -251,7 +291,7 @@ class PlansView(APIView):
         for plan in Plan.objects.all().order_by("title"):
             plans.append(
                 {
-                    "id": str(plan.id),
+                    "id": plan.slug or str(plan.id),
                     "title": plan.title,
                     "campus": plan.campus,
                     "when": plan.when_label,
@@ -281,7 +321,7 @@ class GoingView(APIView):
 
     def post(self, request, plan_id):
         me = current_student(request)
-        plan = Plan.objects.filter(id=plan_id).first()
+        plan = find_plan(plan_id)
         if not me or not plan:
             return Response({"ok": False, "error": "That plan is no longer listed."}, status=404)
         result = toggle_going(me, plan)
@@ -292,6 +332,7 @@ class CirclesView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
+        ensure_catalog()
         me = current_student(request)
         if not me:
             return Response({"ok": False, "error": "Finish joining first."}, status=404)
@@ -299,7 +340,7 @@ class CirclesView(APIView):
         for circle in Circle.objects.all().order_by("title"):
             circles.append(
                 {
-                    "id": str(circle.id),
+                    "id": circle.slug or str(circle.id),
                     "title": circle.title,
                     "detail": circle.detail,
                     "campus": circle.campus,
@@ -323,7 +364,7 @@ class JoinCircleView(APIView):
 
     def post(self, request, circle_id):
         me = current_student(request)
-        circle = Circle.objects.filter(id=circle_id).first()
+        circle = find_circle(circle_id)
         if not me or not circle:
             return Response({"ok": False, "error": "That circle is not listed."}, status=404)
         result = join_circle(me, circle)
@@ -338,8 +379,11 @@ class CheckoutView(APIView):
         if not me:
             return Response({"ok": False, "error": "Finish joining first."}, status=404)
         plan = request.data.get("plan")
+        phone = re.sub(r"\s+", "", request.data.get("phone") or "")
         if plan not in PRICES:
             return Response({"ok": False, "error": "Choose Alma Plus or Alma Premium."}, status=400)
+        if not re.fullmatch(r"0\d{9}", phone):
+            return Response({"ok": False, "error": "Use a 10-digit mobile money number, starting with 0."}, status=400)
         if not me.user.email:
             return Response({"ok": False, "error": "Add an email before paying."}, status=400)
         reference = uuid.uuid4().hex
@@ -349,7 +393,7 @@ class CheckoutView(APIView):
             student=me,
             plan=plan,
             amount_pesewas=amount,
-            phone=(request.data.get("phone") or "").strip(),
+            phone=phone,
         )
         callback = request.data.get("callbackUrl") or f"{settings.FRONTEND_URL.rstrip('/')}/campus/plus"
         started = initialize_transaction(
@@ -417,6 +461,155 @@ class PasswordResetConfirmView(APIView):
         reset.used = True
         reset.save(update_fields=["used"])
         return Response({"ok": True})
+
+
+class PasswordChangeView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        student = current_student(request)
+        if not student:
+            return Response({"ok": False, "error": "This account is not in the campus room."}, status=404)
+        current = request.data.get("current") or ""
+        nxt = request.data.get("password") or ""
+        if not student.user.check_password(current):
+            return Response({"ok": False, "error": "The current password is wrong."}, status=400)
+        try:
+            validate_password(nxt, student.user)
+        except ValidationError as exc:
+            return Response({"ok": False, "error": " ".join(exc.messages)}, status=400)
+        student.user.set_password(nxt)
+        student.user.save(update_fields=["password"])
+        return Response({"ok": True})
+
+
+class CancelPlanView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        student = current_student(request)
+        if not student:
+            return Response({"ok": False, "error": "This account is not in the campus room."}, status=404)
+        return Response(cancel_plan(student))
+
+
+class RewindView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        student = current_student(request)
+        if not student:
+            return Response({"ok": False, "error": "Finish joining first."}, status=404)
+        result = rewind(student)
+        return Response(result, status=200 if result["ok"] else 400)
+
+
+class BoostView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        student = current_student(request)
+        if not student:
+            return Response({"ok": False, "error": "Finish joining first."}, status=404)
+        result = boost(student)
+        return Response(result, status=200 if result["ok"] else 400)
+
+
+class SaveView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, student_id):
+        me = current_student(request)
+        other = Student.objects.filter(id=student_id).first()
+        if not me or not other:
+            return Response({"ok": False, "error": "That student is not in this campus room."}, status=404)
+        return Response(toggle_save(me, other))
+
+
+class VisitView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, student_id):
+        me = current_student(request)
+        other = Student.objects.filter(id=student_id).first()
+        if not me or not other:
+            return Response({"ok": False, "error": "That student is not in this campus room."}, status=404)
+        return Response(record_view(me, other))
+
+
+class ThreadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, student_id):
+        me = current_student(request)
+        other = Student.objects.filter(id=student_id).first()
+        action = request.data.get("action")
+        if action not in {"mute", "archive"} or not me or not other:
+            return Response({"ok": False, "error": "Choose mute or archive."}, status=400)
+        return Response(set_thread_flag(me, other, "muted" if action == "mute" else "archived"))
+
+
+class InboxView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        me = current_student(request)
+        if not me:
+            return Response({"ok": False, "error": "Finish joining first."}, status=404)
+        flags = {flag.other_id: flag for flag in ThreadFlag.objects.filter(student=me)}
+        others = {}
+        rows = ChatMessage.objects.filter(Q(sender=me) | Q(recipient=me)).select_related("sender", "recipient").order_by("-at")
+        for message in rows:
+            other = message.recipient if message.sender_id == me.id else message.sender
+            if other.id in others or blocked(me, other):
+                continue
+            flag = flags.get(other.id)
+            others[other.id] = {
+                "person": public_student(other),
+                "last": message.body,
+                "at": message.at.isoformat(),
+                "muted": bool(flag and flag.muted),
+                "archived": bool(flag and flag.archived),
+            }
+        return Response({"ok": True, "inbox": list(others.values())})
+
+
+class MarkView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, plan_id):
+        me = current_student(request)
+        plan = find_plan(plan_id)
+        other = Student.objects.filter(id=request.data.get("personId") or "").first()
+        if not me or not plan or not other:
+            return Response({"ok": False, "error": "That window has closed."}, status=404)
+        result = mark_person(me, plan, other)
+        return Response(result, status=200 if result["ok"] else 400)
+
+
+class InsightsView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        me = current_student(request)
+        if not me:
+            return Response({"ok": False, "error": "Finish joining first."}, status=404)
+        views = ProfileView.objects.filter(person=me, quiet=False).select_related("viewer")
+        admirers = Student.objects.filter(choices__other=me, choices__decision__in=["like", "super"]).distinct()
+        saved = Save.objects.filter(other=me).select_related("student")
+        show = me.has_plus()
+        show_saved = me.has_premium()
+        return Response(
+            {
+                "ok": True,
+                "viewCount": views.count(),
+                "admirerCount": admirers.count(),
+                "savedCount": saved.count(),
+                "views": [public_student(row.viewer) for row in views] if show else [],
+                "admirers": [public_student(person) for person in admirers] if show else [],
+                "savedBy": [public_student(row.student) for row in saved] if show_saved else [],
+            }
+        )
 
 
 class PaystackWebhookView(APIView):

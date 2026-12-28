@@ -3,9 +3,30 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from room.models import Block, Charge, ChatMessage, Choice, Circle, CircleMember, Going, Plan, Report, SeatHold, Student
+from room.catalog import CIRCLES, PLANS
+from room.models import (
+    Block,
+    Charge,
+    ChatMessage,
+    Choice,
+    Circle,
+    CircleMember,
+    DayCounter,
+    EventMark,
+    Going,
+    Plan,
+    ProfileView,
+    Report,
+    Save,
+    SeatHold,
+    Student,
+    ThreadFlag,
+)
 
 YES = (Choice.LIKE, Choice.SUPER)
+FREE_CAP = 20
+PLUS_CAP = 80
+PREMIUM_CAP = 200
 
 
 def age_of(dob, today=None):
@@ -109,11 +130,21 @@ def choose(student: Student, other: Student, decision: str):
             return {"ok": False, "error": "A priority introduction is part of Alma Premium."}
         if student.super_on == timezone.localdate():
             return {"ok": False, "error": "Premium includes one priority introduction a day."}
+    existing = Choice.objects.filter(student=student, other=other).first()
+    if not existing:
+        today = timezone.localdate()
+        counter, _ = DayCounter.objects.get_or_create(student=student, day=today)
+        cap = PREMIUM_CAP if student.has_premium() else PLUS_CAP if student.has_plus() else FREE_CAP
+        if counter.choices >= cap:
+            return {"ok": False, "limited": True, "error": "That is the list for today."}
+        counter.choices += 1
+        counter.save(update_fields=["choices"])
+    if decision == Choice.SUPER:
         student.super_on = timezone.localdate()
         student.save(update_fields=["super_on"])
     Choice.objects.update_or_create(student=student, other=other, defaults={"decision": decision})
     matched = decision != Choice.PASS and mutual(student, other)
-    return {"ok": True, "match": matched}
+    return {"ok": True, "match": matched, "limited": False}
 
 
 def file_report(student: Student, other: Student, reason: str, note: str):
@@ -246,3 +277,104 @@ def grant_plan(student: Student, plan: str):
     base = student.plus_until if student.plus_until and student.plus_until > now else now
     student.plus_until = base + period
     student.save(update_fields=["plus_until"])
+
+
+def ensure_catalog():
+    tomorrow = timezone.localdate() + timedelta(days=1)
+    for item in PLANS:
+        defaults = {key: value for key, value in item.items() if key not in {"slug", "next_week"}}
+        defaults["catalog"] = True
+        defaults["opens_on"] = tomorrow if item.get("next_week") else None
+        Plan.objects.update_or_create(slug=item["slug"], defaults=defaults)
+    for item in CIRCLES:
+        Circle.objects.update_or_create(
+            slug=item["slug"],
+            defaults={"title": item["title"], "detail": item["detail"], "subject": item["subject"], "catalog": True},
+        )
+
+
+def rewind(student: Student):
+    if not student.has_plus():
+        return {"ok": False, "error": "Rewind is part of Alma Plus."}
+    today = timezone.localdate()
+    counter, _ = DayCounter.objects.get_or_create(student=student, day=today)
+    allowance = 5 if student.has_premium() else 1
+    if counter.rewinds >= allowance:
+        return {"ok": False, "error": "Five rewinds are used today." if student.has_premium() else "Plus includes one rewind a day."}
+    last = Choice.objects.filter(student=student, decision=Choice.PASS).order_by("-at").first()
+    if not last:
+        return {"ok": False, "error": "Nothing to bring back."}
+    person_id = str(last.other_id)
+    last.delete()
+    counter.rewinds += 1
+    counter.save(update_fields=["rewinds"])
+    return {"ok": True, "personId": person_id}
+
+
+def boost(student: Student):
+    if not student.has_plus():
+        return {"ok": False, "error": "An evening boost is part of Alma Plus."}
+    today = timezone.localdate()
+    if student.boosted_on == today:
+        return {"ok": False, "error": "You are already first in line until midnight."}
+    student.boosted_on = today
+    student.save(update_fields=["boosted_on"])
+    return {"ok": True}
+
+
+def toggle_save(student: Student, other: Student):
+    saved = Save.objects.filter(student=student, other=other)
+    if saved.exists():
+        saved.delete()
+        return {"ok": True, "saved": False}
+    Save.objects.create(student=student, other=other)
+    return {"ok": True, "saved": True}
+
+
+def record_view(viewer: Student, other: Student):
+    if viewer.id == other.id:
+        return {"ok": True}
+    quiet = viewer.has_premium()
+    view, created = ProfileView.objects.get_or_create(viewer=viewer, person=other, defaults={"quiet": quiet})
+    if not created and view.quiet != quiet:
+        view.quiet = quiet
+        view.save(update_fields=["quiet"])
+    return {"ok": True, "quiet": quiet}
+
+
+def mark_person(student: Student, plan: Plan, other: Student):
+    if plan.phase != "after":
+        return {"ok": False, "error": "That window has closed."}
+    went = Going.objects.filter(plan=plan, student=student).exists()
+    if not went:
+        return {"ok": False, "error": "Only people who went can mark someone."}
+    other_went = Going.objects.filter(plan=plan, student=other).exists()
+    if not other_went or other.id == student.id:
+        return {"ok": False, "error": "Pick someone who was there."}
+    EventMark.objects.update_or_create(plan=plan, source=student, defaults={"target": other})
+    mutual_mark = EventMark.objects.filter(plan=plan, source=other, target=student).exists()
+    if mutual_mark and not ChatMessage.objects.filter(sender__in=[student, other], recipient__in=[student, other]).exists():
+        ChatMessage.objects.create(
+            sender=other,
+            recipient=student,
+            body="We both marked each other after the plan. Tell me one true thing about the evening.",
+            kind=ChatMessage.TEXT,
+        )
+    return {"ok": True, "mutual": mutual_mark}
+
+
+def set_thread_flag(student: Student, other: Student, field: str):
+    flag, _ = ThreadFlag.objects.get_or_create(student=student, other=other)
+    current = getattr(flag, field)
+    setattr(flag, field, not current)
+    flag.save(update_fields=[field])
+    return {"ok": True, field: not current}
+
+
+def cancel_plan(student: Student):
+    now = timezone.now()
+    student.plus_until = now
+    student.premium_until = now
+    student.boosted_on = None
+    student.save(update_fields=["plus_until", "premium_until", "boosted_on"])
+    return {"ok": True, "error": None, "note": "The plan is off. A Paystack charge already taken is not refunded."}

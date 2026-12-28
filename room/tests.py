@@ -9,7 +9,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from room.models import Charge, ChatMessage, Choice, Student
+from room.models import Charge, ChatMessage, Choice, DayCounter, Going, Plan, Student
 
 
 def join(client, username, dob="2000-01-01"):
@@ -166,3 +166,45 @@ class RoomApiTests(TestCase):
         self.assertEqual(self.client.get("/account/swipe/like/").status_code, 404)
         self.assertEqual(self.client.get("/premium/").status_code, 404)
         self.assertEqual(self.client.get("/campus/events/").status_code, 404)
+
+    def test_plus_tools_catalog_and_daily_limit(self):
+        first = join(self.client, "yaa").json()
+        second = join(APIClient(), "kwesi").json()
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {first['access']}")
+        other = APIClient()
+        other.credentials(HTTP_AUTHORIZATION=f"Bearer {second['access']}")
+        listed = self.client.get("/api/room/plans/").json()["plans"]
+        self.assertTrue(any(plan["id"] == "film-knust" for plan in listed))
+        self.assertTrue(any(circle["id"] == "cyber" for circle in self.client.get("/api/room/circles/").json()["circles"]))
+        DayCounter.objects.create(student_id=first["me"]["id"], day=timezone.localdate(), choices=20)
+        limited = self.client.post(f"/api/room/people/{second['me']['id']}/choice/", {"decision": "pass"}, format="json")
+        self.assertTrue(limited.json()["limited"])
+        student = Student.objects.get(id=first["me"]["id"])
+        student.plus_until = timezone.now() + timedelta(days=3)
+        student.save(update_fields=["plus_until"])
+        DayCounter.objects.filter(student=student).update(choices=0)
+        self.client.post(f"/api/room/people/{second['me']['id']}/choice/", {"decision": "pass"}, format="json")
+        brought = self.client.post("/api/room/rewind/")
+        self.assertTrue(brought.json()["ok"])
+        again = self.client.post("/api/room/rewind/")
+        self.assertIn("one rewind", again.json()["error"])
+        self.assertTrue(self.client.post("/api/room/boost/").json()["ok"])
+        self.assertEqual(self.client.post("/api/room/boost/").status_code, 400)
+        self.client.post(f"/api/room/people/{second['me']['id']}/choice/", {"decision": "like"}, format="json")
+        other.post(f"/api/room/people/{first['me']['id']}/choice/", {"decision": "like"}, format="json")
+        self.client.post("/api/room/messages/", {"personId": second["me"]["id"], "body": "after the film"}, format="json")
+        self.client.post(f"/api/room/people/{second['me']['id']}/thread/", {"action": "mute"}, format="json")
+        inbox = self.client.get("/api/room/inbox/").json()["inbox"]
+        self.assertTrue(inbox[0]["muted"])
+        plan = Plan.objects.get(slug="shore-after")
+        Going.objects.create(plan=plan, student_id=first["me"]["id"])
+        Going.objects.create(plan=plan, student_id=second["me"]["id"])
+        self.client.post(f"/api/room/plans/{plan.slug}/mark/", {"personId": second["me"]["id"]}, format="json")
+        marked = other.post(f"/api/room/plans/{plan.slug}/mark/", {"personId": first["me"]["id"]}, format="json")
+        self.assertTrue(marked.json()["mutual"])
+        self.client.post("/api/room/billing/cancel/")
+        student.refresh_from_db()
+        self.assertFalse(student.has_plus())
+        hidden = other.get("/api/room/insights/").json()
+        self.assertEqual(hidden["admirers"], [])
+        self.assertGreaterEqual(hidden["admirerCount"], 1)

@@ -28,6 +28,10 @@ class Student(models.Model):
     hosted_on = models.DateField(null=True, blank=True)
     circle_month = models.CharField(max_length=7, blank=True)
     super_on = models.DateField(null=True, blank=True)
+    boosted_on = models.DateField(null=True, blank=True)
+    sound = models.BooleanField(default=False)
+    email_notices = models.JSONField(default=dict, blank=True)
+    push_notices = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return self.name
@@ -108,6 +112,8 @@ class Plan(models.Model):
     detail = models.TextField(blank=True)
     plus_only = models.BooleanField(default=False)
     opens_on = models.DateField(null=True, blank=True)
+    phase = models.CharField(max_length=16, default="open")
+    slug = models.SlugField(max_length=80, unique=True, null=True, blank=True)
     catalog = models.BooleanField(default=False)
 
 
@@ -136,6 +142,7 @@ class Circle(models.Model):
     detail = models.TextField()
     campus = models.CharField(max_length=160, blank=True)
     subject = models.CharField(max_length=80, blank=True)
+    slug = models.SlugField(max_length=80, unique=True, null=True, blank=True)
     catalog = models.BooleanField(default=False)
 
 
@@ -172,3 +179,50 @@ class Charge(models.Model):
     status = models.CharField(max_length=16, default=PENDING)
     paid_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Save(models.Model):
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="saves")
+    other = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="saved_by")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["student", "other"], name="room_save_once")]
+
+
+class ThreadFlag(models.Model):
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="thread_flags")
+    other = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="flagged_by")
+    muted = models.BooleanField(default=False)
+    archived = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["student", "other"], name="room_thread_once")]
+
+
+class ProfileView(models.Model):
+    viewer = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="views_made")
+    person = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="views_received")
+    at = models.DateTimeField(auto_now_add=True)
+    quiet = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["viewer", "person"], name="room_view_once")]
+
+
+class EventMark(models.Model):
+    plan = models.ForeignKey(Plan, on_delete=models.CASCADE, related_name="marks")
+    source = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="marks_sent")
+    target = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="marks_received")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["plan", "source"], name="room_mark_once")]
+
+
+class DayCounter(models.Model):
+    student = models.ForeignKey(Student, on_delete=models.CASCADE, related_name="days")
+    day = models.DateField()
+    choices = models.PositiveIntegerField(default=0)
+    rewinds = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["student", "day"], name="room_day_once")]
