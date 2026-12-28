@@ -1,9 +1,9 @@
 .env
-.cnf
-.cnf*
-.ignore
 .venv
 *.venv
 __pycache__/
 *.pyc
 env/
+staticfiles/
+*.pem
+db.sqlite3

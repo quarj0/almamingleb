@@ -1,6 +1,6 @@
 # Alma Mingle backend
 
-Django API for the campus room. The only public API is `/api/room/`. The old Flirts routes for swipes, coins, themes, galleries, study sessions, notifications, and the websocket chat are no longer mounted. The old Flirts packages are still on disk so nothing already stored is thrown away, but Django does not load them.
+Django API for the campus room. The only public API is `/api/room/`.
 
 Paystack charges Alma Plus at GHS 29 (2900 pesewas) and Alma Premium at GHS 59 (5900 pesewas). A plan turns on only after a signed `charge.success` webhook. A repeated webhook does not add a second month.
 
@@ -42,7 +42,5 @@ source env/bin/activate
 pip install -r requirements.txt
 python manage.py migrate
 python manage.py test room
-python manage.py runserver
-```
+python manage.py runserverCopy .env.example to .env first. Postgres is the database to use outside a local check.
 
-Copy `.env.example` to `.env` first. Postgres is the database to use outside a local check. Do not call the old `/auth/`, `/profile/`, `/payment/`, `/account/`, `/premium/`, or `/campus/` paths. They are not routed.

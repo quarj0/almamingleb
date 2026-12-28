@@ -1,3 +1,0 @@
-BEGIN;
-TRUNCATE "matchmaking_filtermatch", "auth_group_permissions", "profiles_usertheme", "payment_coinpackage", "payment_premiumsubscription", "campus_event_attendees", "campus_studysession_attendees", "auth_permission", "campus_safetycheckin", "token_blacklist_blacklistedtoken", "payment_onetimepurchase", "payment_paymentwebhook", "profiles_profiletheme", "django_admin_log", "matchmaking_advancedfilter", "payment_payment", "auth_group", "payment_premiumtier", "auth_user", "payment_paymentsettings", "campus_event", "auth_user_user_permissions", "django_session", "auth_user_groups", "django_content_type", "token_blacklist_outstandingtoken", "campus_studysession" RESTART IDENTITY CASCADE;
-COMMIT;
